@@ -11,6 +11,9 @@ import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
 import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
 import androidx.camera.video.FileOutputOptions
 import androidx.camera.video.Quality
 import androidx.camera.video.QualitySelector
@@ -203,5 +206,15 @@ class NightWatchService : Service() {
         const val NOTIFICATION_ID = 7821
         const val QUIET_STOP_MS = 5000L
         const val MAX_CLIP_MS = 60000L
+    }
+}
+
+private class ServiceCameraLifecycleOwner(service: Service) : LifecycleOwner {
+    private val registry = LifecycleRegistry(this)
+    override val lifecycle: Lifecycle get() = registry
+    init {
+        registry.currentState = Lifecycle.State.CREATED
+        registry.currentState = Lifecycle.State.STARTED
+        registry.currentState = Lifecycle.State.RESUMED
     }
 }
