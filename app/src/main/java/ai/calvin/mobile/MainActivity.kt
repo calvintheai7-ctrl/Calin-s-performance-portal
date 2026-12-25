@@ -88,8 +88,8 @@ fun CalvinApp() {
             if (status == TextToSpeech.SUCCESS) {
                 ttsEngine.value?.let { ready ->
                     ready.language = Locale.US
-                    ready.setPitch(0.84f)
-                    ready.setSpeechRate(0.94f)
+                    ready.setPitch(1.12f)
+                    ready.setSpeechRate(1.02f)
                     ready.voices?.firstOrNull { it.name.contains("male", ignoreCase = true) && it.locale.language == "en" }?.let { ready.voice = it }
                 }
             }
