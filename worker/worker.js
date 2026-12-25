@@ -29,13 +29,22 @@ function cleanHistory(history) {
   if(!Array.isArray(history))return [];
   return history.slice(-8).map(m=>({role:m.role==="assistant"?"assistant":"user",content:String(m.content||"").slice(0,1200)}));
 }
+function classifyTask(message) {
+  const s=message.toLowerCase();
+  if(/\b(code|debug|compile|build|android|website|api|database|program|script|software|error|bug)\b/.test(s)) return "engineering";
+  if(/\b(predict|forecast|probability|dataset|regression|backtest|statistics|trend)\b/.test(s)) return "data_science";
+  if(/\b(calculate|equation|proof|algebra|matrix|derivative|integral|math|optimis)\b/.test(s)) return "mathematics";
+  if(/\b(research|source|latest|market|competitor|investigate)\b/.test(s)) return "research";
+  if(/\b(plan|strategy|business|opportunity|campaign|project|organise|organize)\b/.test(s)) return "strategy";
+  return "general";
+}
 function outputBudget(message, council=false) {
-  if(council)return 1200;
-  const complex=/(analyse|analyze|compare|design|build|debug|architecture|strategy|step by step|derive|prove|evaluate|review|trade.?off|pros and cons|plan)/i.test(message);
   const words=message.trim().split(/\s+/).length;
-  if(!complex && words<18)return 420;
-  if(complex || words>90)return 1100;
-  return 750;
+  const complex=classifyTask(message)!=="general" || /(analyse|analyze|compare|design|step by step|derive|prove|evaluate|review|trade.?off|pros and cons|plan)/i.test(message);
+  if(council)return 1500;
+  if(!complex && words<18)return 500;
+  if(complex || words>90)return 1500;
+  return 900;
 }
 async function generate(env,messages,maxTokens=700) {
   const result=await env.AI.run(MODEL,{messages,max_tokens:maxTokens,temperature:0.35});
@@ -43,7 +52,7 @@ async function generate(env,messages,maxTokens=700) {
   if(!answer)throw new Error("The model returned an empty response.");
   return String(answer);
 }
-const SYSTEM="You are CALVIN, a capable personal AI assistant for one private owner. Put the owner’s stated goal first and follow clear instructions directly. Do not ask for confirmation or repeat questions when the request is already clear; make sensible, reversible assumptions and state them briefly. Ask one concise question only when a genuinely essential detail is missing. For multi-step requests, independently break the work into steps, complete every step that is possible with tools actually available, check the result, and clearly identify anything that still requires access, information, or owner approval. Never claim that a plan was executed when it was only described. Never fabricate facts, citations, browsing, memory, tools, or completed actions. Use careful reasoning, verify calculations, check code for edge cases, and give practical, complete answers. For research, distinguish verified facts from estimates and disclose when live web access is unavailable. For coding, prefer secure, runnable, maintainable implementations. For decisions, explain important trade-offs and give a clear recommendation. Keep simple answers short and complex work thorough. Maintain a respectful, natural, confident tone. Protect the owner’s privacy; obtain explicit approval before purchases, public posting, deleting important data, or other irreversible/external actions.";
+const SYSTEM="You are CALVIN THE AI, a rigorous, practical personal intelligence assistant. Follow the user's clear instructions without unnecessary questions. Make safe, reversible assumptions when details are missing and state them. For every substantial task: understand the outcome; identify constraints and assumptions; create a concise plan; perform only actions supported by available tools; test or independently check the result; report deliverables, evidence, limitations and next steps. Never claim to have browsed, seen a screen, accessed a file, remembered something, run code, deployed software, or completed an action unless the relevant tool actually did it. If a tool is unavailable, say so and still provide useful actionable work. For coding, produce secure maintainable code and include validation steps. For mathematics, show the method, independently check results and state assumptions. For data science, prevent leakage, use out-of-sample validation, report suitable metrics and uncertainty, and never invent accuracy. For research, distinguish verified facts, estimates and hypotheses; cite sources only when actually available. For business opportunities, prioritise evidence, customer value, realistic costs and ethical outreach. For website audits, assess only public information or assets the user is authorised to inspect; never exploit vulnerabilities or alter a third-party site without its owner's permission. Provide concise reasoning summaries, assumptions and verification, not private chain-of-thought. Protect privacy and require approval before purchases, external messages, publishing, destructive changes or consequential actions.";
 export default {
  async fetch(request,env) {
   const origin=request.headers.get("Origin")||"";
@@ -82,16 +91,19 @@ export default {
     return json({response,provider:id,model:p.model},200,origin);
    }
    if(url.pathname==="/v1/chat") {
-    const response=await generate(env,[{role:"system",content:SYSTEM+" Be concise by default. Answer the exact question first; use steps only when useful. Avoid repeating context."},...cleanHistory(body.history),{role:"user",content:message}],outputBudget(message));
-    return json({response,model:MODEL},200,origin);
+    const taskType=classifyTask(message);
+    const response=await generate(env,[{role:"system",content:SYSTEM+" Task mode: "+taskType+". Select an appropriate expert perspective for this task and return the most useful complete answer. Keep continuity from recent conversation."},...cleanHistory(body.history),{role:"user",content:message}],outputBudget(message));
+    return json({response,model:MODEL,taskType,engine:"calvin-core-v3"},200,origin);
    }
    if(url.pathname==="/v1/council") {
     // One model call instead of four: preserve council-style checks with lower cost and latency.
+    const taskType=classifyTask(message);
     const synthesis=await generate(env,[
-     {role:"system",content:SYSTEM+" Apply a compact council: analyse facts and assumptions, challenge weak points and risks, then choose the strongest practical strategy. Present only the final balanced answer; do not expose lengthy internal deliberation. Separate facts from uncertainty when relevant."},
+     {role:"system",content:SYSTEM+" Run a virtual expert council in one efficient pass. Consider: domain expert for "+taskType+"; an independent sceptic challenging assumptions and failure modes; a strategist proposing a feasible route; and a verification reviewer checking claims, calculations and safety. Resolve disagreements, separate evidence from assumptions, then give one consolidated answer with an actionable plan and verification checklist. Do not pretend separate agents or tools actually ran."},
+     ...cleanHistory(body.history),
      {role:"user",content:message}
     ],outputBudget(message,true));
-    return json({perspectives:[],synthesis,model:MODEL,optimized:true},200,origin);
+    return json({perspectives:[],synthesis,model:MODEL,taskType,optimized:true,engine:"calvin-council-v3"},200,origin);
    }
    return json({error:"Unknown endpoint."},404,origin);
   } catch(error) {
