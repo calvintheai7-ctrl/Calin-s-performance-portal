@@ -82,7 +82,6 @@ fun CalvinApp() {
     var notes by remember {
         mutableStateOf(prefs.getStringSet("notes", emptySet())?.toList() ?: emptyList())
     }
-    var watchEnabled by remember { mutableStateOf(false) }
     var backendUrl by remember { mutableStateOf((prefs.getString("backend_url", null)?.takeIf { it.isNotBlank() } ?: DEFAULT_BACKEND_URL)) }
     var backendBusy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -524,7 +523,6 @@ fun CalvinApp() {
                         }
                         item {
                             FeatureCard(page, moduleDescription(page), input, { input = it }, { performAction() }, output,
-                                extra = if (page == "Night Watch") "Indicator: ${if (watchEnabled) "ON" else "OFF"}" else null,
                                 busy = backendBusy,
                                 onShare = { if (input.isNotBlank()) shareText("CALVIN $page", input) else output = "Nothing to share yet." })
                         }
