@@ -19,7 +19,7 @@ No model API key is required. Do not add a payment method or upgrade. If Cloudfl
 - `POST /v1/chat` with `{"message":"...","history":[]}`
 - `POST /v1/council` with `{"message":"..."}`
 
-Council makes four model calls and uses more of the shared daily allowance than ordinary chat. Use it sparingly on Free.
+Council now uses one model call (instead of four) and has a 1,000-token output cap. Ordinary chat has a 700-token output cap and sends at most eight recent history messages, trimmed to 1,200 characters each. These limits reduce compute use while keeping room for useful answers.
 
 ## Limitations
 
