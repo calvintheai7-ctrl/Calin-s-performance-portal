@@ -103,8 +103,18 @@ fun CalvinApp() {
                     if (code !in 200..299) "CALVIN AI service returned HTTP $code: $raw"
                     else {
                         val json = JSONObject(raw)
-                        if (responseField != null && json.has(responseField)) json.optString(responseField)
-                        else json.toString(2)
+                        if (responseField != null && json.has(responseField)) {
+                            val answer = json.optString(responseField)
+                            if (path == "/v1/chat") {
+                                val history = try { JSONArray(prefs.getString("chat_history", "[]") ?: "[]") } catch (_: Exception) { JSONArray() }
+                                history.put(JSONObject().put("role", "user").put("content", payload.optString("message")))
+                                history.put(JSONObject().put("role", "assistant").put("content", answer))
+                                val trimmed = JSONArray()
+                                for (i in maxOf(0, history.length() - 12) until history.length()) trimmed.put(history.getJSONObject(i))
+                                prefs.edit().putString("chat_history", trimmed.toString()).apply()
+                            }
+                            answer
+                        } else json.toString(2)
                     }
                 } catch (e: Exception) {
                     "Could not reach CALVIN: ${e.message ?: e.javaClass.simpleName}. Check the Worker HTTPS URL and that it is deployed."
@@ -155,7 +165,9 @@ fun CalvinApp() {
             "AI Chat" -> {
                 if (value.isBlank()) output = "Type a message first."
                 else {
-                    callCalvinBackend("/v1/chat", JSONObject().put("message", value), "response")
+                    val history = try { JSONArray(prefs.getString("chat_history", "[]") ?: "[]") } catch (_: Exception) { JSONArray() }
+                    callCalvinBackend("/v1/chat", JSONObject().put("message", value).put("history", history), "response")
+                    input = ""
                 }
             }
             "AI Council" -> {
@@ -186,10 +198,11 @@ fun CalvinApp() {
                 }
             }
             "Autonomous Agent" -> {
-                if (value.isBlank()) output = "Describe a task to add to your local execution queue."
+                if (value.isBlank()) output = "Describe the outcome you want Calvin to achieve."
                 else {
-                    saveTasks(tasks + "Agent plan: $value")
-                    output = "Added to your local task queue. Automatic background execution is not enabled."
+                    val task = "Act as my task-execution agent. Goal: $value. Break this into practical steps, carry out any reasoning or work you can complete in this chat, and return the completed work. Do not claim to have used external tools, changed files, or completed actions unless you actually did. If a step requires an unavailable integration or my approval, identify that exact blocker and continue with the remaining steps."
+                    callCalvinBackend("/v1/chat", JSONObject().put("message", task), "response")
+                    input = ""
                 }
             }
             "Vision Centre" -> {
