@@ -345,7 +345,7 @@ fun CalvinWorkspaceApp() {
                         IconButton(onClick = { notice = "Export the HTML file, then open it in Chrome from your downloads." }) { Icon(Icons.Default.OpenInBrowser, null, tint = CText) }
                         IconButton(onClick = { html = null }) { Icon(Icons.Default.Close, null, tint = CText) }
                     }
-                    AndroidView(Modifier.fillMaxSize(), factory = { WebView(it).apply { webViewClient = WebViewClient(); settings.javaScriptEnabled = true; loadDataWithBaseURL(null, html ?: "", "text/html", "UTF-8", null) } })
+                    AndroidView(factory = { viewContext -> WebView(viewContext).apply { webViewClient = WebViewClient(); settings.javaScriptEnabled = true; loadDataWithBaseURL(null, html ?: "", "text/html", "UTF-8", null) } }, modifier = Modifier.fillMaxSize())
                 }
             }
         }
