@@ -25,6 +25,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.net.URLEncoder
 import java.util.Locale
+import java.net.HttpURLConnection
+import java.net.URL
+import org.json.JSONObject
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private val Navy = Color(0xFF07111F)
 private val Panel = Color(0xFF101F32)
@@ -62,6 +68,48 @@ fun CalvinApp() {
         mutableStateOf(prefs.getStringSet("notes", emptySet())?.toList() ?: emptyList())
     }
     var watchEnabled by remember { mutableStateOf(false) }
+    var backendUrl by remember { mutableStateOf(prefs.getString("backend_url", "") ?: "") }
+    var backendBusy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    fun callCalvinBackend(path: String, payload: JSONObject, responseField: String? = null) {
+        val base = backendUrl.trim().trimEnd('/')
+        if (!base.startsWith("https://")) {
+            output = "Set your self-hosted CALVIN server HTTPS address in Settings first. No external AI account or provider key is required."
+            return
+        }
+        scope.launch {
+            backendBusy = true
+            output = "CALVIN is thinking…"
+            output = withContext(Dispatchers.IO) {
+                var connection: HttpURLConnection? = null
+                try {
+                    connection = (URL(base + path).openConnection() as HttpURLConnection).apply {
+                        requestMethod = "POST"
+                        connectTimeout = 15000
+                        readTimeout = 120000
+                        doOutput = true
+                        setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                    }
+                    connection.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
+                    val code = connection.responseCode
+                    val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+                    val raw = stream?.bufferedReader()?.use { it.readText() } ?: "No response body"
+                    if (code !in 200..299) "CALVIN server returned HTTP $code: $raw"
+                    else {
+                        val json = JSONObject(raw)
+                        if (responseField != null && json.has(responseField)) json.optString(responseField)
+                        else json.toString(2)
+                    }
+                } catch (e: Exception) {
+                    "Could not reach the CALVIN server: ${e.message ?: e.javaClass.simpleName}. Check the HTTPS address and that your server is online."
+                } finally {
+                    connection?.disconnect()
+                }
+            }
+            backendBusy = false
+        }
+    }
 
     fun saveTasks(values: List<String>) {
         tasks = values
@@ -102,12 +150,12 @@ fun CalvinApp() {
             "AI Chat" -> {
                 if (value.isBlank()) output = "Type a message first."
                 else {
-                    output = "Your message is ready to send, but this APK has no AI provider connected. Connect a secure AI backend to receive a model-generated answer. You can share the prompt using the button below."
+                    callCalvinBackend("/v1/chat", JSONObject().put("message", value), "answer")
                 }
             }
             "AI Council" -> {
-                output = if (value.isBlank()) "Enter a question for the council." else
-                    "Council brief created for: $value\n\nTo run a real multi-model debate, connect at least two model providers and a secure orchestration backend. This local build does not fabricate model votes."
+                if (value.isBlank()) output = "Enter a question for the council."
+                else callCalvinBackend("/v1/council", JSONObject().put("message", value), "synthesis")
             }
             "Prediction Lab", "Business Intelligence" -> {
                 pickFile("text/*")
@@ -124,8 +172,12 @@ fun CalvinApp() {
             "Opportunity Hunter" -> {
                 if (value.isBlank()) output = "Enter a business type, website, or market to investigate."
                 else {
-                    output = "Opening public web research for: $value. Review findings manually; this build does not yet crawl websites or verify defects automatically."
-                    openUrl("https://www.google.com/search?q=" + URLEncoder.encode(value + " website accessibility broken links business", "UTF-8"))
+                    if (value.startsWith("https://") || value.startsWith("http://")) {
+                        callCalvinBackend("/v1/opportunities/scan", JSONObject().put("url", value))
+                    } else {
+                        output = "Opening public web research for: $value. For automated site checks, enter a public website URL and connect your CALVIN server."
+                        openUrl("https://www.google.com/search?q=" + URLEncoder.encode(value + " website accessibility broken links business", "UTF-8"))
+                    }
                 }
             }
             "Autonomous Agent" -> {
@@ -194,7 +246,7 @@ fun CalvinApp() {
             }
             "Diagnostics" -> {
                 val version = context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "unknown"
-                output = "CALVIN diagnostics\nApp version: $version\nAndroid SDK: ${android.os.Build.VERSION.SDK_INT}\nDevice: ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}\nLocal task records: ${tasks.size}\nSaved notes: ${notes.size}\nAI backend: not configured"
+                output = "CALVIN diagnostics\nApp version: $version\nAndroid SDK: ${android.os.Build.VERSION.SDK_INT}\nDevice: ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}\nLocal task records: ${tasks.size}\nSaved notes: ${notes.size}\nAI backend: ${if (backendUrl.isBlank()) "not configured" else backendUrl}"
             }
             else -> output = "Select a module to see its available actions."
         }
@@ -277,6 +329,21 @@ fun CalvinApp() {
                             }
                         } else if (page == "Task Manager") {
                             TaskManager(tasks, { saveTasks(it) }, input, { input = it })
+                        } else if (page == "Settings") {
+                            Card(colors = CardDefaults.cardColors(containerColor = Panel)) {
+                                Column(Modifier.fillMaxWidth().padding(17.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    Text("CALVIN SERVER", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                                    Text("Connect the app to your own Ollama-powered CALVIN backend. This is your server address, not an external AI provider account.", color = Muted)
+                                    OutlinedTextField(value = backendUrl, onValueChange = { backendUrl = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Server HTTPS URL") }, placeholder = { Text("https://your-server.example") })
+                                    Button(onClick = {
+                                        backendUrl = backendUrl.trim().trimEnd('/')
+                                        prefs.edit().putString("backend_url", backendUrl).apply()
+                                        output = if (backendUrl.startsWith("https://")) "Server address saved on this phone. Use AI Chat to test the connection." else "Saved, but a secure https:// address is required."
+                                    }, modifier = Modifier.fillMaxWidth()) { Text("Save server address") }
+                                    Text(output, color = Color.White, fontSize = 12.sp)
+                                    Text("The server must be deployed and reachable over HTTPS. Do not expose the development API directly to the public internet.", color = Muted, fontSize = 11.sp)
+                                }
+                            }
                         } else if (page == "Knowledge Library") {
                             FeatureCard(page, moduleDescription(page), input, { input = it }, { performAction() }, output)
                             notes.forEachIndexed { index, note ->
@@ -349,12 +416,12 @@ private fun TaskManager(tasks: List<String>, onTasks: (List<String>) -> Unit, in
 }
 
 private fun moduleDescription(page: String): String = when (page) {
-    "AI Chat" -> "Write a prompt. A live answer requires a secure AI provider backend; this APK does not pretend a model is connected."
-    "AI Council" -> "Prepare a multi-model debate brief. Real council voting requires multiple connected model providers."
+    "AI Chat" -> "Send a prompt to your own self-hosted CALVIN model. Configure its HTTPS server address in Settings first."
+    "AI Council" -> "Run analyst, skeptic and strategist perspectives through your self-hosted CALVIN model. This is role-based analysis, not independent model consensus."
     "Prediction Lab" -> "Choose a dataset file. Training, validation and forecasts need the data-science engine, which is not connected yet."
     "Mathematics Lab" -> "Calculate arithmetic expressions locally. Supports +, -, *, /, parentheses and decimal numbers."
     "Research Centre" -> "Search the public web in your phone browser."
-    "Opportunity Hunter" -> "Research public opportunities and website quality topics. Automatic crawling and defect verification are not enabled."
+    "Opportunity Hunter" -> "Enter a public website URL to run heuristic quality checks on your connected CALVIN server. Findings are leads, not proof of defects."
     "Autonomous Agent" -> "Add a clearly described task to your on-device queue. Background execution is not enabled."
     "Vision Centre" -> "Choose an image from your phone. AI image analysis requires a connected vision provider."
     "Voice Centre" -> "Open Android speech recognition so you can speak a phrase."
