@@ -222,15 +222,15 @@ fun CalvinWorkspaceApp() {
                     }
                 }
                 NavigationDrawerItem(label = { Text("New chat") }, selected = false, icon = { Icon(Icons.Default.Add, null) }, onClick = { lines = emptyList(); temporary = false; scope.launch { drawerState.close() } })
-                NavigationDrawerItem(label = { Text("Temporary chat") }, selected = temporary, icon = { Icon(Icons.Default.VisibilityOff, null) }, onClick = { temporary = !temporary; lines = emptyList(); drawer = false })
-                NavigationDrawerItem(label = { Text("Projects") }, selected = false, icon = { Icon(Icons.Default.Folder, null) }, onClick = { notice = "Project workspaces are planned; project file storage is not connected yet."; drawer = false })
+                NavigationDrawerItem(label = { Text("Temporary chat") }, selected = temporary, icon = { Icon(Icons.Default.VisibilityOff, null) }, onClick = { temporary = !temporary; lines = emptyList(); scope.launch { drawerState.close() } })
+                NavigationDrawerItem(label = { Text("Projects") }, selected = false, icon = { Icon(Icons.Default.Folder, null) }, onClick = { notice = "Project workspaces are planned; project file storage is not connected yet."; scope.launch { drawerState.close() } })
                 HorizontalDivider(color = CPanel2, modifier = Modifier.padding(vertical = 8.dp))
                 Text("RECENT PROMPTS", color = CMuted, fontSize = 10.sp, modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp))
                 history.asReversed().take(20).forEach { item ->
-                    Text(item, color = CText, maxLines = 1, modifier = Modifier.fillMaxWidth().clickable { input = item; drawer = false }.padding(horizontal = 18.dp, vertical = 10.dp), fontSize = 13.sp)
+                    Text(item, color = CText, maxLines = 1, modifier = Modifier.fillMaxWidth().clickable { input = item; scope.launch { drawerState.close() } }.padding(horizontal = 18.dp, vertical = 10.dp), fontSize = 13.sp)
                 }
                 Spacer(Modifier.weight(1f))
-                NavigationDrawerItem(label = { Text(if (memory) "Memory on" else "Memory off") }, selected = false, icon = { Icon(Icons.Default.Psychology, null) }, onClick = { memory = !memory; prefs.edit().putBoolean("memory", memory).apply(); notice = "This setting controls local preference only; cross-chat AI memory service is not connected."; drawer = false })
+                NavigationDrawerItem(label = { Text(if (memory) "Memory on" else "Memory off") }, selected = false, icon = { Icon(Icons.Default.Psychology, null) }, onClick = { memory = !memory; prefs.edit().putBoolean("memory", memory).apply(); notice = "This setting controls local preference only; cross-chat AI memory service is not connected."; scope.launch { drawerState.close() } })
             }
         },
         gesturesEnabled = true
