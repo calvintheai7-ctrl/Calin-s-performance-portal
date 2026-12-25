@@ -49,3 +49,27 @@ def test_unknown_model_is_rejected():
         "messages": [{"role": "user", "content": "Hi"}]
     })
     assert response.status_code == 400
+
+
+def test_video_generation_fails_clearly_when_provider_unconfigured(monkeypatch):
+    monkeypatch.setattr(main, "VIDEO_CREATE_URL", "")
+    response = client.post("/v1/videos/generations", json={"prompt": "A cinematic sunrise"})
+    assert response.status_code == 503
+    assert "not configured" in response.json()["detail"].lower()
+
+
+def test_story_generation_returns_model_output(monkeypatch):
+    async def fake_ollama(messages, temperature, max_tokens):
+        assert "story studio" in messages[0]["content"].lower()
+        assert messages[-1]["content"] == "A lost astronaut finds a garden."
+        return "The stars bloomed above the silent planet."
+
+    monkeypatch.setattr(main, "PROVIDER", "ollama")
+    monkeypatch.setattr(main, "call_ollama", fake_ollama)
+    response = client.post("/v1/stories/generate", json={
+        "premise": "A lost astronaut finds a garden.",
+        "genre": "science fiction",
+        "format": "short_story"
+    })
+    assert response.status_code == 200
+    assert "stars bloomed" in response.json()["content"]
