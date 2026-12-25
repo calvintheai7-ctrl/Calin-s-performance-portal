@@ -75,7 +75,7 @@ fun CalvinApp() {
     fun callCalvinBackend(path: String, payload: JSONObject, responseField: String? = null) {
         val base = backendUrl.trim().trimEnd('/')
         if (!base.startsWith("https://")) {
-            output = "Set your self-hosted CALVIN server HTTPS address in Settings first. No external AI account or provider key is required."
+            output = "Set your free Cloudflare Worker HTTPS address in Settings first."
             return
         }
         scope.launch {
@@ -95,14 +95,14 @@ fun CalvinApp() {
                     val code = connection.responseCode
                     val stream = if (code in 200..299) connection.inputStream else connection.errorStream
                     val raw = stream?.bufferedReader()?.use { it.readText() } ?: "No response body"
-                    if (code !in 200..299) "CALVIN server returned HTTP $code: $raw"
+                    if (code !in 200..299) "CALVIN AI service returned HTTP $code: $raw"
                     else {
                         val json = JSONObject(raw)
                         if (responseField != null && json.has(responseField)) json.optString(responseField)
                         else json.toString(2)
                     }
                 } catch (e: Exception) {
-                    "Could not reach the CALVIN server: ${e.message ?: e.javaClass.simpleName}. Check the HTTPS address and that your server is online."
+                    "Could not reach CALVIN: ${e.message ?: e.javaClass.simpleName}. Check the Worker HTTPS URL and that it is deployed."
                 } finally {
                     connection?.disconnect()
                 }
@@ -150,7 +150,7 @@ fun CalvinApp() {
             "AI Chat" -> {
                 if (value.isBlank()) output = "Type a message first."
                 else {
-                    callCalvinBackend("/v1/chat", JSONObject().put("message", value), "answer")
+                    callCalvinBackend("/v1/chat", JSONObject().put("message", value), "response")
                 }
             }
             "AI Council" -> {
@@ -333,7 +333,7 @@ fun CalvinApp() {
                             Card(colors = CardDefaults.cardColors(containerColor = Panel)) {
                                 Column(Modifier.fillMaxWidth().padding(17.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                     Text("CALVIN SERVER", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
-                                    Text("Connect the app to your own Ollama-powered CALVIN backend. This is your server address, not an external AI provider account.", color = Muted)
+                                    Text("Connect the app to your free Cloudflare Workers AI CALVIN backend. Paste the Worker HTTPS URL here.", color = Muted)
                                     OutlinedTextField(value = backendUrl, onValueChange = { backendUrl = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Server HTTPS URL") }, placeholder = { Text("https://your-server.example") })
                                     Button(onClick = {
                                         backendUrl = backendUrl.trim().trimEnd('/')
@@ -341,7 +341,7 @@ fun CalvinApp() {
                                         output = if (backendUrl.startsWith("https://")) "Server address saved on this phone. Use AI Chat to test the connection." else "Saved, but a secure https:// address is required."
                                     }, modifier = Modifier.fillMaxWidth()) { Text("Save server address") }
                                     Text(output, color = Color.White, fontSize = 12.sp)
-                                    Text("The server must be deployed and reachable over HTTPS. Do not expose the development API directly to the public internet.", color = Muted, fontSize = 11.sp)
+                                    Text("Deploy the free Worker from the project worker/ folder, enable the Workers AI binding named AI, then paste its HTTPS URL. No paid model key is used.", color = Muted, fontSize = 11.sp)
                                 }
                             }
                         } else if (page == "Knowledge Library") {
@@ -416,8 +416,8 @@ private fun TaskManager(tasks: List<String>, onTasks: (List<String>) -> Unit, in
 }
 
 private fun moduleDescription(page: String): String = when (page) {
-    "AI Chat" -> "Send a prompt to your own self-hosted CALVIN model. Configure its HTTPS server address in Settings first."
-    "AI Council" -> "Run analyst, skeptic and strategist perspectives through your self-hosted CALVIN model. This is role-based analysis, not independent model consensus."
+    "AI Chat" -> "Send a prompt to CALVIN using the free hosted Workers AI model. Configure the Worker URL in Settings first."
+    "AI Council" -> "Run analyst, skeptic and strategist perspectives through CALVIN. This is role-based analysis from one model, not independent model consensus."
     "Prediction Lab" -> "Choose a dataset file. Training, validation and forecasts need the data-science engine, which is not connected yet."
     "Mathematics Lab" -> "Calculate arithmetic expressions locally. Supports +, -, *, /, parentheses and decimal numbers."
     "Research Centre" -> "Search the public web in your phone browser."
