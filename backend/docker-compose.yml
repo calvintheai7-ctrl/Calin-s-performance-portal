@@ -1,11 +1,11 @@
 services:
   calvin-api:
     build: .
-    ports: ["8080:8080"]
+    ports: ["127.0.0.1:8080:8080"]
     environment:
       OLLAMA_URL: http://ollama:11434
       CALVIN_MODEL: qwen2.5:3b
-      ALLOWED_ORIGINS: "*"
+      ALLOWED_ORIGINS: "http://localhost"
     depends_on: [ollama]
     restart: unless-stopped
   ollama:
