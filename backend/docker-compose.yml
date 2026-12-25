@@ -1,0 +1,23 @@
+services:
+  calvin-api:
+    build: .
+    ports: ["8080:8080"]
+    environment:
+      OLLAMA_URL: http://ollama:11434
+      CALVIN_MODEL: qwen2.5:3b
+      ALLOWED_ORIGINS: "*"
+    depends_on: [ollama]
+    restart: unless-stopped
+  ollama:
+    image: ollama/ollama:latest
+    volumes: ["ollama_data:/root/.ollama"]
+    restart: unless-stopped
+  model-init:
+    image: ollama/ollama:latest
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+    entrypoint: ["/bin/sh", "-c", "sleep 8; ollama pull qwen2.5:3b"]
+    depends_on: [ollama]
+    restart: "no"
+volumes:
+  ollama_data:
