@@ -165,7 +165,7 @@ async def scan_all() -> None:
 
 @app.post("/v1/opportunities/targets")
 async def add_target(req: TargetRequest) -> dict[str, Any]:
-    url = normalize_public_url(req.url)
+    url = await normalize_public_url(req.url)
     opportunity_targets.add(url)
     return {"added": url, "target_count": len(opportunity_targets)}
 
