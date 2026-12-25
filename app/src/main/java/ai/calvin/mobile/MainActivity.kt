@@ -29,6 +29,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -46,8 +47,9 @@ import kotlinx.coroutines.withContext
 private const val DEFAULT_BACKEND_URL = "https://calin-s-performance-portal.shadyjnr380.workers.dev"
 
 private val Navy = Color(0xFF07111F)
-private val Panel = Color(0xFF101F32)
-private val Cyan = Color(0xFF35D5F2)
+private val Panel = Color(0xFF12243A)
+private val PanelRaised = Color(0xFF182D45)
+private val Cyan = Color(0xFF45DDF5)
 private val Muted = Color(0xFF9CB0C5)
 
 private val modules = listOf(
@@ -80,7 +82,6 @@ fun CalvinApp() {
     var notes by remember {
         mutableStateOf(prefs.getStringSet("notes", emptySet())?.toList() ?: emptyList())
     }
-    var watchEnabled by remember { mutableStateOf(false) }
     var backendUrl by remember { mutableStateOf((prefs.getString("backend_url", null)?.takeIf { it.isNotBlank() } ?: DEFAULT_BACKEND_URL)) }
     var backendBusy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -99,17 +100,6 @@ fun CalvinApp() {
         ttsEngine.value = engine
         onDispose { engine.stop(); engine.shutdown(); ttsEngine.value = null }
     }
-    val speechLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        if (result.resultCode == Activity.RESULT_OK) {
-            val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty()
-            if (spoken.isNotBlank()) {
-                page = "AI Chat"
-                input = spoken
-                output = "I heard: $spoken. Tap Send to ask Calvin."
-            }
-        }
-    }
-
     fun callCalvinBackend(path: String, payload: JSONObject, responseField: String? = null) {
         val base = backendUrl.trim().trimEnd('/')
         if (!base.startsWith("https://")) {
@@ -159,6 +149,19 @@ fun CalvinApp() {
                 ttsEngine.value?.speak(output, TextToSpeech.QUEUE_FLUSH, null, "calvin-reply")
             }
             backendBusy = false
+        }
+    }
+
+    val speechLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty()
+            if (spoken.isNotBlank()) {
+                page = "AI Chat"
+                input = spoken
+                val history = try { JSONArray(prefs.getString("chat_history", "[]") ?: "[]") } catch (_: Exception) { JSONArray() }
+                callCalvinBackend("/v1/chat", JSONObject().put("message", spoken).put("history", history), "response")
+                input = ""
+            }
         }
     }
 
@@ -257,19 +260,20 @@ fun CalvinApp() {
                 }
             }
             "Night Watch" -> {
-                watchEnabled = !watchEnabled
-                output = if (watchEnabled) "Night Watch indicator is ON inside this app. Camera/background monitoring is not implemented." else "Night Watch indicator is OFF."
+                output = "Night Watch is not active in this build. No camera or microphone monitoring is running. This screen is informational only; it will not pretend to watch in the background."
             }
-            "Developer Studio", "App Builder", "Website Builder" -> {
+            "Website Builder" -> {
+                if (value.isBlank()) output = "Describe the website you want to create first."
+                else callCalvinBackend("/v1/website", JSONObject().put("message", value), "html")
+            }
+            "Developer Studio", "App Builder" -> {
                 if (value.isBlank()) output = "Describe what you want to build first."
                 else {
-                    val artifact = when (page) {
-                        "Website Builder" -> "<!doctype html><html><head><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Project</title></head><body><main><h1>Project starter</h1><p>${value}</p></main></body></html>"
-                        "App Builder" -> "ANDROID APP PROJECT BRIEF\n\n$value\n\nScreens, user flows, data model, permissions, and tests should be specified before implementation."
-                        else -> "// CALVIN developer brief\n// $value\n\n// Add implementation, tests, and documentation."
-                    }
-                    output = "Starter content prepared. Use Share result to send it to an editor or save it to a compatible app."
-                    shareText("$page starter", artifact)
+                    val artifact = if (page == "App Builder")
+                        "ANDROID APP PROJECT SPECIFICATION\\n\\n$value\\n\\nRequired deliverables: Android Studio project, Gradle configuration, manifest and permissions, Kotlin source, UI screens, data model, automated tests, build instructions, and signed release configuration. This is a specification, not a compiled APK."
+                    else "// CALVIN developer brief\\n// $value\\n\\n// Implementation plan and acceptance tests required."
+                    output = artifact
+                    shareText("$page specification", artifact)
                 }
             }
             "Deployment Centre" -> {
@@ -320,11 +324,11 @@ fun CalvinApp() {
 
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val menuGroups = linkedMapOf(
-        "START" to listOf("Home", "AI Chat", "AI Council"),
+        "CORE AI" to listOf("Home", "AI Chat", "AI Council", "Autonomous Agent"),
         "INTELLIGENCE" to listOf("Research Centre", "Prediction Lab", "Mathematics Lab", "Business Intelligence", "Opportunity Hunter"),
-        "TOOLS" to listOf("Autonomous Agent", "Task Manager", "Project Manager", "Documents", "Knowledge Library"),
-        "CREATE" to listOf("Developer Studio", "App Builder", "Website Builder", "Vision Centre", "Voice Centre"),
-        "SYSTEM" to listOf("Night Watch", "Model Centre", "Plugin Centre", "Deployment Centre", "Security Centre", "Diagnostics", "Settings")
+        "WORKSPACE" to listOf("Task Manager", "Project Manager", "Documents", "Knowledge Library"),
+        "CREATE & MEDIA" to listOf("Developer Studio", "App Builder", "Website Builder", "Vision Centre", "Voice Centre"),
+        "DEVICE & SETTINGS" to listOf("Night Watch", "Model Centre", "Plugin Centre", "Deployment Centre", "Security Centre", "Diagnostics", "Settings")
     )
     MaterialTheme(colorScheme = darkColorScheme(primary = Cyan, background = Navy, surface = Panel)) {
         ModalNavigationDrawer(
@@ -333,7 +337,7 @@ fun CalvinApp() {
                 ModalDrawerSheet(
                     drawerContainerColor = Panel,
                     drawerContentColor = Color.White,
-                    modifier = Modifier.fillMaxHeight().widthIn(min = 270.dp, max = 320.dp)
+                    modifier = Modifier.fillMaxHeight().safeDrawingPadding().widthIn(min = 270.dp, max = 320.dp)
                 ) {
                     LazyColumn(
                         modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp),
@@ -373,7 +377,7 @@ fun CalvinApp() {
                 }
             }
         ) {
-            Column(Modifier.fillMaxSize().background(Navy).padding(horizontal = 16.dp)) {
+            Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF0B1A2B), Navy, Color(0xFF050C16)))).safeDrawingPadding().imePadding().padding(horizontal = 16.dp)) {
                 Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 12.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = { scope.launch { drawerState.open() } }) {
@@ -412,29 +416,57 @@ fun CalvinApp() {
                 ) {
                     if (page == "Home") {
                         item {
-                            Card(colors = CardDefaults.cardColors(containerColor = Panel)) {
-                                Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Card(colors = CardDefaults.cardColors(containerColor = PanelRaised), shape = RoundedCornerShape(24.dp), elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)) {
+                                Column(Modifier.fillMaxWidth().padding(22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                     Text("Your personal AI", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
                                     Text("Chat, speak, share what is on screen, and ask Calvin to help you get things done.", color = Muted)
-                                    Text("UNDERSTAND  •  REASON  •  HELP  •  VERIFY", color = Cyan, fontSize = 12.sp)
-                                    Button(onClick = { page = "AI Chat" }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
-                                        Text("Talk to Calvin")
+                                    Text("THINK  •  CREATE  •  ORGANISE  •  SOLVE", color = Cyan, fontSize = 11.sp, letterSpacing = 1.sp)
+                                    Button(onClick = { page = "AI Chat"; input = ""; output = "Ready to chat with CALVIN." }, modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp), shape = RoundedCornerShape(16.dp)) {
+                                        Text("Talk to CALVIN")
                                     }
                                 }
                             }
                         }
                         menuGroups.forEach { (group, entries) ->
-                            item { Text(group, color = Cyan, fontWeight = FontWeight.Bold, fontSize = 11.sp) }
-                            items(entries.filter { it != "Home" }) { entry ->
-                                Card(
-                                    Modifier.fillMaxWidth().clickable { page = entry; input = ""; output = "Ready: $entry" },
-                                    colors = CardDefaults.cardColors(containerColor = Panel)
-                                ) {
-                                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 15.dp),
-                                        verticalAlignment = Alignment.CenterVertically) {
-                                        Text(entry, color = Color.White, fontSize = 15.sp, modifier = Modifier.weight(1f))
-                                        Icon(Icons.Default.ChevronRight, null, tint = Cyan)
+                            item {
+                                Text(group, color = Cyan, fontWeight = FontWeight.Bold, fontSize = 11.sp,
+                                    modifier = Modifier.padding(top = 8.dp, bottom = 2.dp))
+                            }
+                            items(entries.filter { it != "Home" }.chunked(2)) { pair ->
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    pair.forEach { entry ->
+                                        Card(
+                                            Modifier.weight(1f).heightIn(min = 82.dp).clickable {
+                                                page = entry
+                                                input = ""
+                                                output = "Ready: $entry"
+                                            },
+                                            colors = CardDefaults.cardColors(containerColor = Panel),
+                                            shape = RoundedCornerShape(18.dp), elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+                                        ) {
+                                            Row(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 12.dp),
+                                                verticalAlignment = Alignment.CenterVertically) {
+                                                Text(entry, color = Color.White, fontSize = 13.sp,
+                                                    modifier = Modifier.weight(1f))
+                                                Icon(Icons.Default.ChevronRight, null, tint = Cyan)
+                                            }
+                                        }
                                     }
+                                    if (pair.size == 1) Spacer(Modifier.weight(1f))
+                                }
+                            }
+                        }
+                        item {
+                            Card(colors = CardDefaults.cardColors(containerColor = Panel),
+                                shape = RoundedCornerShape(14.dp)) {
+                                Column(Modifier.fillMaxWidth().padding(16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text("BATTERY & PRIVACY", color = Cyan, fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold)
+                                    Text("CALVIN does not run a background camera, microphone, location tracker, or battery-draining wake lock in this build.",
+                                        color = Color.White, fontSize = 13.sp)
+                                    Text("Features run only when you open and use them. Android may still use battery for network requests, speech recognition, and text-to-speech while active.",
+                                        color = Muted, fontSize = 12.sp)
                                 }
                             }
                         }
@@ -445,7 +477,7 @@ fun CalvinApp() {
                             Card(colors = CardDefaults.cardColors(containerColor = Panel)) {
                                 Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                                     Text("CALVIN SERVER", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                                    Text("This phone is preconnected to your CALVIN Cloudflare Worker. You can change the HTTPS address here if you deploy a different server.", color = Muted)
+                                    Text("This phone is preconnected to your CALVIN Cloudflare Worker. You can change the HTTPS address here if you deploy a different server. CALVIN does not start background camera or microphone monitoring, keep the CPU awake, or request unrestricted battery use.", color = Muted)
                                     OutlinedTextField(value = backendUrl, onValueChange = { backendUrl = it },
                                         modifier = Modifier.fillMaxWidth(), label = { Text("Server HTTPS URL") },
                                         placeholder = { Text("https://your-worker.workers.dev") }, singleLine = true)
@@ -455,12 +487,12 @@ fun CalvinApp() {
                                         output = if (backendUrl.startsWith("https://")) "Server address saved on this phone. Use AI Chat to test the connection." else "A secure https:// address is required."
                                     }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text("Save server address") }
                                     Text(output, color = Color.White, fontSize = 13.sp)
-                                    Text("The private Worker uses the free Cloudflare Workers AI model when its AI binding is configured.", color = Muted, fontSize = 12.sp)
+                                    Text("Battery-friendly by design: no always-running background service, no wake lock, and no battery-optimization exemption request. Network and speech features use power only while active. The private Worker uses the free Cloudflare Workers AI model when its AI binding is configured.", color = Muted, fontSize = 12.sp)
                                 }
                             }
                         }
                     } else if (page == "Knowledge Library") {
-                        item { FeatureCard(page, moduleDescription(page), input, { input = it }, { performAction() }, output) }
+                        item { FeatureCard(page, moduleDescription(page), input, { input = it }, { performAction() }, output, busy = backendBusy) }
                         items(notes) { note ->
                             Card(colors = CardDefaults.cardColors(containerColor = Panel)) {
                                 Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -493,8 +525,8 @@ fun CalvinApp() {
                         }
                         item {
                             FeatureCard(page, moduleDescription(page), input, { input = it }, { performAction() }, output,
-                                extra = if (page == "Night Watch") "Indicator: ${if (watchEnabled) "ON" else "OFF"}" else null,
-                                onShare = { if (input.isNotBlank()) shareText("CALVIN $page", input) else output = "Nothing to share yet." })
+                                busy = backendBusy,
+                                onShare = { if (output.isNotBlank()) shareText("CALVIN $page result", output) else output = "Nothing to share yet." })
                         }
                     }
                 }
@@ -508,9 +540,9 @@ fun CalvinApp() {
 @Composable
 private fun FeatureCard(
     title: String, description: String, input: String, onInput: (String) -> Unit,
-    onRun: () -> Unit, output: String, extra: String? = null, onShare: (() -> Unit)? = null
+    onRun: () -> Unit, output: String, extra: String? = null, busy: Boolean = false, onShare: (() -> Unit)? = null
 ) {
-    Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp)) {
+    Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(22.dp), elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)) {
         Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Text(title, color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Bold)
             Text(description, color = Muted, fontSize = 14.sp)
@@ -519,7 +551,7 @@ private fun FeatureCard(
                 value = input, onValueChange = onInput, modifier = Modifier.fillMaxWidth(),
                 label = { Text(inputLabel(title)) }, minLines = if (title == "AI Chat" || title.contains("Builder")) 3 else 1
             )
-            Button(onClick = onRun, modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp), enabled = true) { Text(actionLabel(title), fontSize = 15.sp) }
+            Button(onClick = onRun, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp), shape = RoundedCornerShape(16.dp), enabled = !busy && (title == "Night Watch" || title == "Diagnostics" || title == "Model Centre" || title == "Deployment Centre" || title == "Security Centre" || title == "Settings" || title == "Voice Centre" || input.isNotBlank())) { Text(if (busy) "CALVIN is working…" else actionLabel(title), fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
             if (onShare != null) OutlinedButton(onClick = onShare, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Default.Share, null); Spacer(Modifier.width(7.dp)); Text("Share result")
             }
@@ -560,8 +592,8 @@ private fun moduleDescription(page: String): String = when (page) {
     "Opportunity Hunter" -> "Enter a public website URL to run heuristic quality checks on your connected CALVIN server. Findings are leads, not proof of defects."
     "Autonomous Agent" -> "Add a clearly described task to your on-device queue. Background execution is not enabled."
     "Vision Centre" -> "Choose an image from your phone. AI image analysis requires a connected vision provider."
-    "Voice Centre" -> "Open Android speech recognition so you can speak a phrase."
-    "Night Watch" -> "Toggle the in-app indicator. This is not camera surveillance or a background monitoring service."
+    "Voice Centre" -> "Tap Speak to Calvin. Android speech recognition converts your phrase, then CALVIN can send it to your configured AI service. Background wake-word listening is not enabled."
+    "Night Watch" -> "Status and privacy information only. No camera surveillance or background monitoring is active."
     "Developer Studio" -> "Prepare and share a development brief or starter code."
     "App Builder" -> "Create and share an Android app project brief."
     "Website Builder" -> "Create and share a small HTML starter page."
@@ -591,16 +623,16 @@ private fun inputLabel(page: String): String = when (page) {
 }
 
 private fun actionLabel(page: String): String = when (page) {
-    "AI Chat" -> "Prepare AI request"
-    "AI Council" -> "Prepare council brief"
+    "AI Chat" -> "Send to Calvin"
+    "AI Council" -> "Ask AI Council"
     "Prediction Lab", "Business Intelligence" -> "Choose dataset"
     "Mathematics Lab" -> "Calculate"
     "Research Centre" -> "Search the web"
     "Opportunity Hunter" -> "Research opportunities"
-    "Autonomous Agent" -> "Add to task queue"
+    "Autonomous Agent" -> "Ask CALVIN to plan task"
     "Vision Centre" -> "Choose image"
     "Voice Centre" -> "Start voice recognition"
-    "Night Watch" -> "Toggle Night Watch"
+    "Night Watch" -> "View privacy status"
     "Developer Studio", "App Builder", "Website Builder" -> "Generate starter"
     "Deployment Centre" -> "Open build workflow"
     "Documents" -> "Share document"
