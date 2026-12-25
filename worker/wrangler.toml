@@ -1,0 +1,6 @@
+name = "calvin-the-ai-core"
+main = "worker.js"
+compatibility_date = "2026-12-25"
+
+[ai]
+binding = "AI"
