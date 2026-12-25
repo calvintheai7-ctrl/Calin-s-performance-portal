@@ -3,7 +3,7 @@ const ALLOWED_ORIGINS = new Set(["https://calvin-the-ai.hf.space","http://localh
 const hits = new Map();
 function cors(origin) {
   const allowed = ALLOWED_ORIGINS.has(origin) ? origin : "https://calvin-the-ai.hf.space";
-  return {"Access-Control-Allow-Origin":allowed,"Access-Control-Allow-Methods":"GET, POST, OPTIONS","Access-Control-Allow-Headers":"Content-Type","Vary":"Origin"};
+  return {"Access-Control-Allow-Origin":allowed,"Access-Control-Allow-Methods":"GET, POST, OPTIONS","Access-Control-Allow-Headers":"Content-Type, Authorization","Vary":"Origin"};
 }
 function json(data,status=200,origin="") {
   return new Response(JSON.stringify(data),{status,headers:{"Content-Type":"application/json; charset=utf-8",...cors(origin)}});
@@ -13,6 +13,17 @@ function limited(request) {
   const entry=hits.get(ip)||{start:now,count:0};
   if(now-entry.start>60000){entry.start=now;entry.count=0;}
   entry.count++;hits.set(ip,entry);return entry.count>12;
+}
+function constantTimeEqual(a,b) {
+  if(typeof a!=="string"||typeof b!=="string"||a.length!==b.length)return false;
+  let diff=0;for(let i=0;i<a.length;i++)diff|=a.charCodeAt(i)^b.charCodeAt(i);
+  return diff===0;
+}
+function pluginAuthorized(request,env) {
+  const expected=env.CALVIN_ACCESS_TOKEN;
+  if(!expected)return false;
+  const supplied=request.headers.get("Authorization")||"";
+  return constantTimeEqual(supplied, "Bearer "+expected);
 }
 function cleanHistory(history) {
   if(!Array.isArray(history))return [];
@@ -40,6 +51,7 @@ export default {
   const url=new URL(request.url);
   if(request.method==="GET"&&url.pathname==="/health")return json({service:"CALVIN AI Core",status:"ok",model:MODEL,free_tier_model:true},200,origin);
    if(url.pathname==="/v1/plugins"&&request.method==="GET") {
+    if(!pluginAuthorized(request,env))return json({error:"Plugin access is locked. Configure CALVIN_ACCESS_TOKEN and send it as a Bearer token."},401,origin);
     const providers={
      openai:{configured:!!env.OPENAI_API_KEY,base:"https://api.openai.com/v1",model:env.OPENAI_MODEL||"gpt-4.1-mini",secret:"OPENAI_API_KEY"},
      groq:{configured:!!env.GROQ_API_KEY,base:"https://api.groq.com/openai/v1",model:env.GROQ_MODEL||"llama-3.3-70b-versatile",secret:"GROQ_API_KEY"},
@@ -60,6 +72,7 @@ export default {
   try {
 
    if(url.pathname==="/v1/plugin-chat") {
+    if(!pluginAuthorized(request,env))return json({error:"Plugin access is locked. Configure CALVIN_ACCESS_TOKEN and send it as a Bearer token."},401,origin);
     const id=String(body.provider||"");
     const configs={openai:{key:env.OPENAI_API_KEY,base:"https://api.openai.com/v1",model:env.OPENAI_MODEL||"gpt-4.1-mini"},groq:{key:env.GROQ_API_KEY,base:"https://api.groq.com/openai/v1",model:env.GROQ_MODEL||"llama-3.3-70b-versatile"},openrouter:{key:env.OPENROUTER_API_KEY,base:"https://openrouter.ai/api/v1",model:env.OPENROUTER_MODEL||"openrouter/auto"},together:{key:env.TOGETHER_API_KEY,base:"https://api.together.xyz/v1",model:env.TOGETHER_MODEL||"meta-llama/Llama-3.3-70B-Instruct-Turbo"},cerebras:{key:env.CEREBRAS_API_KEY,base:"https://api.cerebras.ai/v1",model:env.CEREBRAS_MODEL||"llama-3.3-70b"},deepseek:{key:env.DEEPSEEK_API_KEY,base:"https://api.deepseek.com/v1",model:env.DEEPSEEK_MODEL||"deepseek-chat"}};
     const p=configs[id];if(!p)return json({error:"Unknown provider."},400,origin);if(!p.key)return json({error:"Provider is not configured. Add its API key as a Cloudflare Worker secret."},400,origin);
