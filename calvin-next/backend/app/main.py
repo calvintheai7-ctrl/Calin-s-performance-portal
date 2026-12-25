@@ -130,3 +130,110 @@ async def chat_completions(request: ChatRequest) -> dict[str, object]:
         "choices": [{"index": 0, "message": {"role": "assistant", "content": answer},
                      "finish_reason": "stop"}],
     }
+
+
+# Creative generation: stories are model-generated; video is delegated to a configured provider.
+VIDEO_CREATE_URL = os.getenv("CALVIN_VIDEO_CREATE_URL", "").strip()
+VIDEO_STATUS_URL = os.getenv("CALVIN_VIDEO_STATUS_URL", "").strip()
+VIDEO_PROVIDER_KEY = os.getenv("CALVIN_VIDEO_API_KEY", "").strip()
+VIDEO_JOBS: dict[str, dict[str, object]] = {}
+
+
+class StoryRequest(BaseModel):
+    premise: str = Field(min_length=3, max_length=6000)
+    genre: str = Field(default="adventure", max_length=80)
+    format: Literal["outline", "short_story", "screenplay", "episode", "series_bible"] = "short_story"
+    tone: str = Field(default="engaging", max_length=120)
+    target_length: Literal["short", "medium", "long"] = "medium"
+    continuity: list[Message] = Field(default_factory=list, max_length=20)
+
+
+class VideoRequest(BaseModel):
+    prompt: str = Field(min_length=5, max_length=5000)
+    duration_seconds: int = Field(default=5, ge=1, le=30)
+    aspect_ratio: Literal["16:9", "9:16", "1:1"] = "16:9"
+    image_url: str | None = Field(default=None, max_length=2048)
+
+
+@app.post("/v1/stories/generate", dependencies=[Depends(require_client_key)])
+async def generate_story(request: StoryRequest) -> dict[str, object]:
+    length_guide = {
+        "short": "Create a concise result.",
+        "medium": "Create a developed result with meaningful detail.",
+        "long": "Create an expansive, detailed result. If it cannot fit, end with a clear continuation point.",
+    }[request.target_length]
+    instructions = (
+        "You are Calvin's professional story studio. Create original, coherent fiction. "
+        "Maintain character names, motivations, timeline and established continuity. "
+        "Do not imitate a living author's exact style. "
+        f"Format: {request.format}. Genre: {request.genre}. Tone: {request.tone}. {length_guide}"
+    )
+    messages = [{"role": "system", "content": instructions}]
+    messages.extend(message.model_dump() for message in request.continuity)
+    messages.append({"role": "user", "content": request.premise})
+    try:
+        if PROVIDER == "ollama":
+            answer = await call_ollama(messages, 0.85, 3500)
+        elif PROVIDER in {"openai-compatible", "openai"}:
+            answer = await call_openai_compatible(messages, 0.85, 3500)
+        else:
+            raise HTTPException(status_code=500, detail="Unsupported model provider.")
+    except httpx.HTTPError as exc:
+        raise HTTPException(status_code=503, detail="Story model is unavailable.") from exc
+    return {"format": request.format, "genre": request.genre, "content": answer, "model": MODEL}
+
+
+@app.post("/v1/videos/generations", dependencies=[Depends(require_client_key)])
+async def create_video(request: VideoRequest) -> dict[str, object]:
+    """Submit a video job to a configured provider adapter.
+
+    Provider URL and credential are deployment configuration. The provider
+    must accept prompt, duration_seconds, aspect_ratio and optional image_url.
+    """
+    if not VIDEO_CREATE_URL or not VIDEO_STATUS_URL or not VIDEO_PROVIDER_KEY:
+        raise HTTPException(
+            status_code=503,
+            detail="Video generation is not configured. Set a supported provider's create URL, status URL and API key.",
+        )
+    payload = request.model_dump(exclude_none=True)
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(45.0, connect=8.0)) as client:
+            response = await client.post(
+                VIDEO_CREATE_URL,
+                json=payload,
+                headers={"Authorization": f"Bearer {VIDEO_PROVIDER_KEY}"},
+            )
+            response.raise_for_status()
+            data = response.json()
+    except httpx.HTTPError as exc:
+        raise HTTPException(status_code=502, detail="Video provider submission failed.") from exc
+    provider_id = str(data.get("id") or data.get("job_id") or "")
+    if not provider_id:
+        raise HTTPException(status_code=502, detail="Video provider response did not include a job ID.")
+    VIDEO_JOBS[provider_id] = {"id": provider_id, "status": "submitted", "provider": "configured-video-provider"}
+    return VIDEO_JOBS[provider_id]
+
+
+@app.get("/v1/videos/generations/{job_id}", dependencies=[Depends(require_client_key)])
+async def get_video_job(job_id: str) -> dict[str, object]:
+    if not VIDEO_STATUS_URL or not VIDEO_PROVIDER_KEY:
+        raise HTTPException(status_code=503, detail="Video provider is not configured.")
+    if not job_id or len(job_id) > 200 or "/" in job_id:
+        raise HTTPException(status_code=400, detail="Invalid video job ID.")
+    status_url = VIDEO_STATUS_URL.replace("{job_id}", job_id)
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(30.0, connect=8.0)) as client:
+            response = await client.get(status_url, headers={"Authorization": f"Bearer {VIDEO_PROVIDER_KEY}"})
+            response.raise_for_status()
+            data = response.json()
+    except httpx.HTTPError as exc:
+        raise HTTPException(status_code=502, detail="Could not retrieve video job status.") from exc
+    # Pass through only useful, non-secret result fields.
+    result = {
+        "id": job_id,
+        "status": str(data.get("status", "unknown")),
+        "video_url": data.get("video_url") or data.get("url") or data.get("output_url"),
+        "error": data.get("error"),
+    }
+    VIDEO_JOBS[job_id] = result
+    return result
