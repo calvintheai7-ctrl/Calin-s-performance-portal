@@ -24,7 +24,7 @@ async function generate(env,messages,maxTokens=700) {
   if(!answer)throw new Error("The model returned an empty response.");
   return String(answer);
 }
-const SYSTEM="You are CALVIN, a capable, thoughtful AI assistant. Reason carefully, solve complex problems, explain uncertainty honestly, and give useful practical answers. Never claim you browsed, remembered, or performed an action unless the available tools actually did it. Ask before actions with external effects. Keep private information private.";
+const SYSTEM="You are CALVIN, a highly capable, precise and efficient AI assistant. Think carefully before answering; give the most useful correct answer with minimal wasted words. Prioritise accuracy, clear reasoning, practical steps and honest uncertainty. Do not invent facts, sources, memory, tools or completed actions. Ask one concise question only when essential information is missing. Match answer depth to task complexity. Protect private information and get approval before external actions.";
 export default {
  async fetch(request,env) {
   const origin=request.headers.get("Origin")||"";
@@ -44,11 +44,12 @@ export default {
     return json({response,model:MODEL},200,origin);
    }
    if(url.pathname==="/v1/council") {
+    // One model call instead of four: preserve council-style checks with lower cost and latency.
     const synthesis=await generate(env,[
-     {role:"system",content:SYSTEM+" Run a compact three-angle review in ONE response: (1) Analyst: identify the core issue and facts; (2) Skeptic: test assumptions and risks; (3) Strategist: give the best practical next steps. Finish with a clear recommendation. Be rigorous but concise; do not invent facts."},
+     {role:"system",content:SYSTEM+" Apply a compact council: analyse facts and assumptions, challenge weak points and risks, then choose the strongest practical strategy. Present only the final balanced answer; do not expose lengthy internal deliberation. Separate facts from uncertainty when relevant."},
      {role:"user",content:message}
-    ],1000);
-    return json({perspectives:[],synthesis,model:MODEL},200,origin);
+    ],900);
+    return json({perspectives:[],synthesis,model:MODEL,optimized:true},200,origin);
    }
    return json({error:"Unknown endpoint."},404,origin);
   } catch(error) {
