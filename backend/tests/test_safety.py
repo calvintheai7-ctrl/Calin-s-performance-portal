@@ -23,7 +23,7 @@ def test_rejects_non_http_scheme():
 def test_rejects_private_dns(monkeypatch):
     monkeypatch.setattr(main.socket, "getaddrinfo", private_dns)
     with pytest.raises(HTTPException):
-        asyncio.run(main.normalize_public_url("http://example.test"))
+        asyncio.run(main.normalize_public_url("http://example.com"))
 
 
 def test_accepts_public_dns(monkeypatch):
