@@ -15,6 +15,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.NavigationDrawerItem
+import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -264,35 +269,67 @@ fun CalvinApp() {
         }
     }
 
+    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+    val menuGroups = linkedMapOf(
+        "START" to listOf("Home", "AI Chat", "AI Council"),
+        "INTELLIGENCE" to listOf("Research Centre", "Prediction Lab", "Mathematics Lab", "Business Intelligence", "Opportunity Hunter"),
+        "TOOLS" to listOf("Autonomous Agent", "Task Manager", "Project Manager", "Documents", "Knowledge Library"),
+        "CREATE" to listOf("Developer Studio", "App Builder", "Website Builder", "Vision Centre", "Voice Centre"),
+        "SYSTEM" to listOf("Night Watch", "Model Centre", "Plugin Centre", "Deployment Centre", "Security Centre", "Diagnostics", "Settings")
+    )
     MaterialTheme(colorScheme = darkColorScheme(primary = Cyan, background = Navy, surface = Panel)) {
-        Row(Modifier.fillMaxSize().background(Navy)) {
-            Column(
-                Modifier.width(116.dp).fillMaxHeight().padding(vertical = 12.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Text("CALVIN", color = Cyan, fontSize = 13.sp, fontWeight = FontWeight.Black)
-                Spacer(Modifier.height(10.dp))
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    items(modules) { item ->
-                        val selected = page == item
-                        Text(
-                            item,
-                            color = if (selected) Navy else Muted,
-                            fontSize = 10.sp,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 5.dp)
-                                .background(if (selected) Cyan else Color.Transparent, RoundedCornerShape(8.dp))
-                                .clickable { page = item; input = ""; output = "Ready: $item" }
-                                .padding(horizontal = 7.dp, vertical = 10.dp)
-                        )
+        ModalNavigationDrawer(
+            drawerState = drawerState,
+            drawerContent = {
+                ModalDrawerSheet(
+                    drawerContainerColor = Panel,
+                    drawerContentColor = Color.White,
+                    modifier = Modifier.fillMaxHeight().widthIn(min = 270.dp, max = 320.dp)
+                ) {
+                    Column(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
+                        Text("CALVIN THE AI", color = Cyan, fontSize = 19.sp, fontWeight = FontWeight.Black,
+                            modifier = Modifier.padding(start = 12.dp, top = 24.dp, bottom = 4.dp))
+                        Text("YOUR WORKSPACE", color = Muted, fontSize = 10.sp,
+                            modifier = Modifier.padding(start = 12.dp, bottom = 14.dp))
+                        LazyColumn(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            menuGroups.forEach { (group, entries) ->
+                                item {
+                                    Text(group, color = Cyan, fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(start = 12.dp, top = 14.dp, bottom = 5.dp))
+                                }
+                                items(entries) { item ->
+                                    NavigationDrawerItem(
+                                        label = { Text(item, fontSize = 14.sp) },
+                                        selected = page == item,
+                                        onClick = {
+                                            page = item
+                                            input = ""
+                                            output = "Ready: $item"
+                                            scope.launch { drawerState.close() }
+                                        },
+                                        colors = NavigationDrawerItemDefaults.colors(
+                                            selectedContainerColor = Cyan,
+                                            selectedTextColor = Navy,
+                                            unselectedTextColor = Muted
+                                        ),
+                                        shape = RoundedCornerShape(12.dp)
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
-            Column(Modifier.fillMaxSize().padding(end = 14.dp)) {
-                Row(Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        ) {
+            Column(Modifier.fillMaxSize().background(Navy).padding(horizontal = 16.dp)) {
+                Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { scope.launch { drawerState.open() } }) {
+                        Icon(Icons.Default.Menu, contentDescription = "Open menu", tint = Cyan)
+                    }
                     Column(Modifier.weight(1f)) {
-                        Text("CALVIN THE AI", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 19.sp)
-                        Text("GENERATION 3 • INFINIX EDITION", color = Cyan, fontSize = 9.sp, letterSpacing = 1.sp)
+                        Text("CALVIN THE AI", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                        Text("GENERATION 3 • INFINIX EDITION", color = Cyan, fontSize = 10.sp, letterSpacing = 1.sp)
                     }
                     Text("LOCAL", color = Muted, fontSize = 10.sp)
                 }
@@ -305,37 +342,49 @@ fun CalvinApp() {
                     leadingIcon = { Icon(Icons.Default.Search, null) }
                 )
                 if (search.isNotBlank()) {
-                    LazyColumn(Modifier.heightIn(max = 130.dp)) {
+                    LazyColumn(Modifier.heightIn(max = 180.dp).fillMaxWidth()) {
                         items(modules.filter { it.contains(search, true) }) { item ->
                             Text(item, color = Cyan, modifier = Modifier.fillMaxWidth().clickable {
                                 page = item; search = ""; input = ""; output = "Ready: $item"
-                            }.padding(9.dp))
+                            }.padding(12.dp))
                         }
                     }
                 }
                 Spacer(Modifier.height(12.dp))
-                LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    Text(page.uppercase(Locale.ROOT), color = Cyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.weight(1f))
+                    TextButton(onClick = { page = "Home"; input = ""; output = "Ready: Home" }) {
+                        Text("Home", color = Muted)
+                    }
+                }
+                LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp),
+                    contentPadding = PaddingValues(bottom = 16.dp)) {
                     item {
                         if (page == "Home") {
                             Card(colors = CardDefaults.cardColors(containerColor = Panel)) {
-                                Column(Modifier.padding(18.dp)) {
-                                    Text("Your AI workspace", color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Bold)
-                                    Text("Choose any module from the left. Search finds every module.", color = Muted)
-                                    Spacer(Modifier.height(12.dp))
-                                    Text("OBSERVE  →  REASON  →  PLAN  →  VERIFY", color = Cyan, fontSize = 11.sp)
-                                    Spacer(Modifier.height(12.dp))
-                                    Text("Local actions available: calculator, task list, notes, file picker, voice recognition, browser research and sharing.", color = Muted)
+                                Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Text("Your AI workspace", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+                                    Text("Open the menu to explore Calvin's tools, grouped by what they help you do.", color = Muted)
+                                    Text("OBSERVE  →  REASON  →  PLAN  →  VERIFY", color = Cyan, fontSize = 12.sp)
+                                    Text("Local tools include calculator, tasks, notes, file picker, voice recognition, browser research and sharing.", color = Muted)
                                 }
                             }
-                            Text("ALL MODULES", color = Cyan, fontWeight = FontWeight.Bold, fontSize = 11.sp)
-                            modules.filter { it != "Home" }.forEach { item ->
-                                Card(
-                                    Modifier.fillMaxWidth().clickable { page = item; input = ""; output = "Ready: $item" },
-                                    colors = CardDefaults.cardColors(containerColor = Panel)
-                                ) {
-                                    Row(Modifier.padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        Text(item, color = Color.White, modifier = Modifier.weight(1f))
-                                        Icon(Icons.Default.ChevronRight, null, tint = Cyan)
+                            menuGroups.forEach { (group, entries) ->
+                                item {
+                                    Text(group, color = Cyan, fontWeight = FontWeight.Bold, fontSize = 11.sp,
+                                        modifier = Modifier.padding(top = 8.dp, bottom = 2.dp))
+                                }
+                                items(entries.filter { it != "Home" }) { entry ->
+                                    Card(
+                                        Modifier.fillMaxWidth().clickable { page = entry; input = ""; output = "Ready: $entry" },
+                                        colors = CardDefaults.cardColors(containerColor = Panel)
+                                    ) {
+                                        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 15.dp),
+                                            verticalAlignment = Alignment.CenterVertically) {
+                                            Text(entry, color = Color.White, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                                            Icon(Icons.Default.ChevronRight, null, tint = Cyan)
+                                        }
                                     }
                                 }
                             }
@@ -343,24 +392,26 @@ fun CalvinApp() {
                             TaskManager(tasks, { saveTasks(it) }, input, { input = it })
                         } else if (page == "Settings") {
                             Card(colors = CardDefaults.cardColors(containerColor = Panel)) {
-                                Column(Modifier.fillMaxWidth().padding(17.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    Text("CALVIN SERVER", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
-                                    Text("Connect the app to your free Cloudflare Workers AI CALVIN backend. Paste the Worker HTTPS URL here.", color = Muted)
-                                    OutlinedTextField(value = backendUrl, onValueChange = { backendUrl = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Server HTTPS URL") }, placeholder = { Text("https://your-server.example") })
+                                Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                                    Text("CALVIN SERVER", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                                    Text("Connect this phone to your private Cloudflare Workers AI backend. Paste its HTTPS address here.", color = Muted)
+                                    OutlinedTextField(value = backendUrl, onValueChange = { backendUrl = it },
+                                        modifier = Modifier.fillMaxWidth(), label = { Text("Server HTTPS URL") },
+                                        placeholder = { Text("https://your-server.example") }, singleLine = true)
                                     Button(onClick = {
                                         backendUrl = backendUrl.trim().trimEnd('/')
                                         prefs.edit().putString("backend_url", backendUrl).apply()
                                         output = if (backendUrl.startsWith("https://")) "Server address saved on this phone. Use AI Chat to test the connection." else "Saved, but a secure https:// address is required."
-                                    }, modifier = Modifier.fillMaxWidth()) { Text("Save server address") }
-                                    Text(output, color = Color.White, fontSize = 12.sp)
-                                    Text("Deploy the free Worker from the project worker/ folder, enable the Workers AI binding named AI, then paste its HTTPS URL. No paid model key is used.", color = Muted, fontSize = 11.sp)
+                                    }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text("Save server address") }
+                                    Text(output, color = Color.White, fontSize = 13.sp)
+                                    Text("Deploy the free Worker from the project worker/ folder and enable the Workers AI binding named AI. No paid model key is used.", color = Muted, fontSize = 12.sp)
                                 }
                             }
                         } else if (page == "Knowledge Library") {
                             FeatureCard(page, moduleDescription(page), input, { input = it }, { performAction() }, output)
                             notes.forEachIndexed { index, note ->
                                 Card(colors = CardDefaults.cardColors(containerColor = Panel)) {
-                                    Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                                         Text(note, color = Color.White, modifier = Modifier.weight(1f))
                                         IconButton(onClick = { saveNotes(notes.filterIndexed { i, _ -> i != index }) }) {
                                             Icon(Icons.Default.Delete, null, tint = Muted)
@@ -375,7 +426,8 @@ fun CalvinApp() {
                         }
                     }
                 }
-                Text("CALVIN • Actions run locally unless a connected service is explicitly configured.", color = Muted, fontSize = 9.sp, modifier = Modifier.padding(vertical = 9.dp))
+                Text("CALVIN • Private workspace • Actions run locally unless a connected service is configured.",
+                    color = Muted, fontSize = 10.sp, modifier = Modifier.padding(vertical = 8.dp))
             }
         }
     }
@@ -387,15 +439,15 @@ private fun FeatureCard(
     onRun: () -> Unit, output: String, extra: String? = null, onShare: (() -> Unit)? = null
 ) {
     Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp)) {
-        Column(Modifier.fillMaxWidth().padding(17.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(title, color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
-            Text(description, color = Muted, fontSize = 13.sp)
+        Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Text(title, color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+            Text(description, color = Muted, fontSize = 14.sp)
             if (extra != null) Text(extra, color = Cyan, fontSize = 12.sp)
             OutlinedTextField(
                 value = input, onValueChange = onInput, modifier = Modifier.fillMaxWidth(),
                 label = { Text(inputLabel(title)) }, minLines = if (title == "AI Chat" || title.contains("Builder")) 3 else 1
             )
-            Button(onClick = onRun, modifier = Modifier.fillMaxWidth()) { Text(actionLabel(title)) }
+            Button(onClick = onRun, modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp), enabled = true) { Text(actionLabel(title), fontSize = 15.sp) }
             if (onShare != null) OutlinedButton(onClick = onShare, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Default.Share, null); Spacer(Modifier.width(7.dp)); Text("Share result")
             }
