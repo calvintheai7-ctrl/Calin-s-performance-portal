@@ -100,19 +100,6 @@ fun CalvinApp() {
         ttsEngine.value = engine
         onDispose { engine.stop(); engine.shutdown(); ttsEngine.value = null }
     }
-    val speechLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        if (result.resultCode == Activity.RESULT_OK) {
-            val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty()
-            if (spoken.isNotBlank()) {
-                page = "AI Chat"
-                input = spoken
-                val history = try { JSONArray(prefs.getString("chat_history", "[]") ?: "[]") } catch (_: Exception) { JSONArray() }
-                callCalvinBackend("/v1/chat", JSONObject().put("message", spoken).put("history", history), "response")
-                input = ""
-            }
-        }
-    }
-
     fun callCalvinBackend(path: String, payload: JSONObject, responseField: String? = null) {
         val base = backendUrl.trim().trimEnd('/')
         if (!base.startsWith("https://")) {
@@ -162,6 +149,19 @@ fun CalvinApp() {
                 ttsEngine.value?.speak(output, TextToSpeech.QUEUE_FLUSH, null, "calvin-reply")
             }
             backendBusy = false
+        }
+    }
+
+    val speechLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty()
+            if (spoken.isNotBlank()) {
+                page = "AI Chat"
+                input = spoken
+                val history = try { JSONArray(prefs.getString("chat_history", "[]") ?: "[]") } catch (_: Exception) { JSONArray() }
+                callCalvinBackend("/v1/chat", JSONObject().put("message", spoken).put("history", history), "response")
+                input = ""
+            }
         }
     }
 
