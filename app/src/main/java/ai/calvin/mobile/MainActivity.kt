@@ -43,6 +43,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+private const val DEFAULT_BACKEND_URL = "https://calin-s-performance-portal.shadyjnr380.workers.dev"
+
 private val Navy = Color(0xFF07111F)
 private val Panel = Color(0xFF101F32)
 private val Cyan = Color(0xFF35D5F2)
@@ -79,7 +81,7 @@ fun CalvinApp() {
         mutableStateOf(prefs.getStringSet("notes", emptySet())?.toList() ?: emptyList())
     }
     var watchEnabled by remember { mutableStateOf(false) }
-    var backendUrl by remember { mutableStateOf(prefs.getString("backend_url", "") ?: "") }
+    var backendUrl by remember { mutableStateOf((prefs.getString("backend_url", null)?.takeIf { it.isNotBlank() } ?: DEFAULT_BACKEND_URL)) }
     var backendBusy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val ttsEngine = remember { mutableStateOf<TextToSpeech?>(null) }
@@ -443,10 +445,10 @@ fun CalvinApp() {
                             Card(colors = CardDefaults.cardColors(containerColor = Panel)) {
                                 Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                                     Text("CALVIN SERVER", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                                    Text("Connect this phone to your private Cloudflare Workers AI backend. Paste its HTTPS address here.", color = Muted)
+                                    Text("This phone is preconnected to your CALVIN Cloudflare Worker. You can change the HTTPS address here if you deploy a different server.", color = Muted)
                                     OutlinedTextField(value = backendUrl, onValueChange = { backendUrl = it },
                                         modifier = Modifier.fillMaxWidth(), label = { Text("Server HTTPS URL") },
-                                        placeholder = { Text("https://your-server.example") }, singleLine = true)
+                                        placeholder = { Text("https://your-worker.workers.dev") }, singleLine = true)
                                     Button(onClick = {
                                         backendUrl = backendUrl.trim().trimEnd('/')
                                         prefs.edit().putString("backend_url", backendUrl).apply()
@@ -550,7 +552,7 @@ private fun TaskManager(tasks: List<String>, onTasks: (List<String>) -> Unit, in
 }
 
 private fun moduleDescription(page: String): String = when (page) {
-    "AI Chat" -> "Send a prompt to CALVIN using the free hosted Workers AI model. Configure the Worker URL in Settings first."
+    "AI Chat" -> "Send a prompt to CALVIN using your connected Cloudflare Workers AI model."
     "AI Council" -> "Run analyst, skeptic and strategist perspectives through CALVIN. This is role-based analysis from one model, not independent model consensus."
     "Prediction Lab" -> "Choose a dataset file. Training, validation and forecasts need the data-science engine, which is not connected yet."
     "Mathematics Lab" -> "Calculate arithmetic expressions locally. Supports +, -, *, /, parentheses and decimal numbers."
