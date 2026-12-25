@@ -21,7 +21,7 @@ function cleanHistory(history) {
 function outputBudget(message, council=false) {
   if(council)return 1200;
   const complex=/(analyse|analyze|compare|design|build|debug|architecture|strategy|step by step|derive|prove|evaluate|review|trade.?off|pros and cons|plan)/i.test(message);
-  const words=message.trim().split(/\\s+/).length;
+  const words=message.trim().split(/\s+/).length;
   if(!complex && words<18)return 420;
   if(complex || words>90)return 1100;
   return 750;
