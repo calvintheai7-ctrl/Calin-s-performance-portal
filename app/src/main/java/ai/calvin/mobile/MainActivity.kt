@@ -64,7 +64,7 @@ private val modules = listOf(
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { CalvinApp() }
+        setContent { CalvinWorkspaceApp() }
     }
 }
 
