@@ -1,6 +1,9 @@
 package ai.calvin.mobile
 
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -9,7 +12,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -17,14 +19,26 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import java.net.URLEncoder
+import java.util.Locale
 
 private val Navy = Color(0xFF07111F)
 private val Panel = Color(0xFF101F32)
 private val Cyan = Color(0xFF35D5F2)
 private val Muted = Color(0xFF9CB0C5)
+
+private val modules = listOf(
+    "Home", "AI Chat", "AI Council", "Prediction Lab", "Mathematics Lab",
+    "Research Centre", "Opportunity Hunter", "Autonomous Agent", "Vision Centre",
+    "Voice Centre", "Night Watch", "Developer Studio", "App Builder",
+    "Website Builder", "Deployment Centre", "Business Intelligence", "Documents",
+    "Knowledge Library", "Model Centre", "Security Centre", "Task Manager",
+    "Project Manager", "Diagnostics", "Settings"
+)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -35,103 +49,406 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun CalvinApp() {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("calvin_local", 0) }
     var page by remember { mutableStateOf("Home") }
-    var query by remember { mutableStateOf("") }
-    var prompt by remember { mutableStateOf("") }
-    var response by remember { mutableStateOf("Your workspace is ready. Connect an AI provider in Model Centre to enable cloud reasoning.") }
-    var tasks by remember { mutableStateOf(listOf("Explore CALVIN capabilities")) }
-    val modules = listOf("Home","AI Chat","AI Council","Prediction Lab","Mathematics Lab","Research Centre","Autonomous Agent","Vision Centre","Voice Centre","Night Watch","Developer Studio","App Builder","Website Builder","Deployment Centre","Business Intelligence","Documents","Knowledge Library","Model Centre","Security Centre","Task Manager","Project Manager","Diagnostics","Settings")
-    MaterialTheme(colorScheme = darkColorScheme(primary=Cyan, background=Navy, surface=Panel)) {
+    var search by remember { mutableStateOf("") }
+    var input by remember { mutableStateOf("") }
+    var output by remember { mutableStateOf("Choose a module. Its available actions are shown here.") }
+    var tasks by remember {
+        mutableStateOf(prefs.getStringSet("tasks", emptySet())?.toList() ?: emptyList())
+    }
+    var notes by remember {
+        mutableStateOf(prefs.getStringSet("notes", emptySet())?.toList() ?: emptyList())
+    }
+    var watchEnabled by remember { mutableStateOf(false) }
+
+    fun saveTasks(values: List<String>) {
+        tasks = values
+        prefs.edit().putStringSet("tasks", values.toSet()).apply()
+    }
+    fun saveNotes(values: List<String>) {
+        notes = values
+        prefs.edit().putStringSet("notes", values.toSet()).apply()
+    }
+    fun shareText(title: String, text: String) {
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, title)
+            putExtra(Intent.EXTRA_TEXT, text)
+        }
+        context.startActivity(Intent.createChooser(intent, "Share with"))
+    }
+    fun openUrl(url: String) {
+        try {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        } catch (_: Exception) {
+            output = "No browser app is available to open this link."
+        }
+    }
+    fun pickFile(mime: String) {
+        try {
+            context.startActivity(Intent(Intent.ACTION_GET_CONTENT).apply {
+                type = mime
+                addCategory(Intent.CATEGORY_OPENABLE)
+            })
+        } catch (_: Exception) {
+            output = "A compatible file picker is not available on this device."
+        }
+    }
+    fun performAction() {
+        val value = input.trim()
+        when (page) {
+            "AI Chat" -> {
+                if (value.isBlank()) output = "Type a message first."
+                else {
+                    output = "Your message is ready to send, but this APK has no AI provider connected. Connect a secure AI backend to receive a model-generated answer. You can share the prompt using the button below."
+                }
+            }
+            "AI Council" -> {
+                output = if (value.isBlank()) "Enter a question for the council." else
+                    "Council brief created for: $value\n\nTo run a real multi-model debate, connect at least two model providers and a secure orchestration backend. This local build does not fabricate model votes."
+            }
+            "Prediction Lab", "Business Intelligence" -> {
+                pickFile("text/*")
+                output = "Choose a CSV or text dataset in the file picker. Dataset parsing and model training are not yet connected in this build."
+            }
+            "Mathematics Lab" -> {
+                output = try { "Result: ${SafeCalculator(value).parse()}" }
+                catch (_: Exception) { "Could not calculate that expression. Use numbers and +, -, *, /, parentheses, and decimals." }
+            }
+            "Research Centre" -> {
+                if (value.isBlank()) output = "Enter a research topic first."
+                else openUrl("https://www.google.com/search?q=" + URLEncoder.encode(value, "UTF-8"))
+            }
+            "Opportunity Hunter" -> {
+                if (value.isBlank()) output = "Enter a business type, website, or market to investigate."
+                else {
+                    output = "Opening public web research for: $value. Review findings manually; this build does not yet crawl websites or verify defects automatically."
+                    openUrl("https://www.google.com/search?q=" + URLEncoder.encode(value + " website accessibility broken links business", "UTF-8"))
+                }
+            }
+            "Autonomous Agent" -> {
+                if (value.isBlank()) output = "Describe a task to add to your local execution queue."
+                else {
+                    saveTasks(tasks + "Agent plan: $value")
+                    output = "Added to your local task queue. Automatic background execution is not enabled."
+                }
+            }
+            "Vision Centre" -> {
+                pickFile("image/*")
+                output = "Select an image from your Infinix gallery or files. Image understanding needs an AI vision provider; this local shell does not claim to analyse it yet."
+            }
+            "Voice Centre" -> {
+                try {
+                    context.startActivity(Intent("android.speech.action.RECOGNIZE_SPEECH").apply {
+                        putExtra("android.speech.extra.LANGUAGE_MODEL", "free_form")
+                        putExtra("android.speech.extra.PROMPT", "Speak to CALVIN")
+                    })
+                    output = "Voice recognition opened. Results depend on the speech service installed on your phone."
+                } catch (_: Exception) {
+                    output = "No speech recognition service is installed or available."
+                }
+            }
+            "Night Watch" -> {
+                watchEnabled = !watchEnabled
+                output = if (watchEnabled) "Night Watch indicator is ON inside this app. Camera/background monitoring is not implemented." else "Night Watch indicator is OFF."
+            }
+            "Developer Studio", "App Builder", "Website Builder" -> {
+                if (value.isBlank()) output = "Describe what you want to build first."
+                else {
+                    val artifact = when (page) {
+                        "Website Builder" -> "<!doctype html><html><head><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Project</title></head><body><main><h1>Project starter</h1><p>${value}</p></main></body></html>"
+                        "App Builder" -> "ANDROID APP PROJECT BRIEF\n\n$value\n\nScreens, user flows, data model, permissions, and tests should be specified before implementation."
+                        else -> "// CALVIN developer brief\n// $value\n\n// Add implementation, tests, and documentation."
+                    }
+                    output = "Starter content prepared. Use Share result to send it to an editor or save it to a compatible app."
+                    shareText("$page starter", artifact)
+                }
+            }
+            "Deployment Centre" -> {
+                output = "Opening the project build and deployment workflow. Deployment requires a configured repository and hosting credentials."
+                openUrl("https://github.com/calvintheai7-ctrl/Calin-s-performance-portal/actions")
+            }
+            "Documents" -> {
+                if (value.isBlank()) output = "Enter text to create a shareable document."
+                else { shareText("CALVIN document", value); output = "Share sheet opened. Choose an app to save or send your document." }
+            }
+            "Knowledge Library" -> {
+                if (value.isBlank()) output = "Enter a note to save to your on-device library."
+                else { saveNotes(notes + value); input = ""; output = "Saved on this device. Notes: ${notes.size}" }
+            }
+            "Model Centre" -> {
+                output = "Provider setup is not connected in this APK. Opening provider information so you can review available AI services."
+                openUrl("https://platform.openai.com/docs")
+            }
+            "Security Centre", "Settings" -> {
+                try {
+                    context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")))
+                    output = "Opened Android app settings. Review CALVIN permissions and storage there."
+                } catch (_: Exception) { output = "Android app settings could not be opened." }
+            }
+            "Project Manager" -> {
+                if (value.isBlank()) output = "Enter a project name or milestone."
+                else { saveTasks(tasks + "Project: $value"); output = "Project item saved to your local task list." }
+            }
+            "Diagnostics" -> {
+                val version = context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "unknown"
+                output = "CALVIN diagnostics\nApp version: $version\nAndroid SDK: ${android.os.Build.VERSION.SDK_INT}\nDevice: ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}\nLocal task records: ${tasks.size}\nSaved notes: ${notes.size}\nAI backend: not configured"
+            }
+            else -> output = "Select a module to see its available actions."
+        }
+    }
+
+    MaterialTheme(colorScheme = darkColorScheme(primary = Cyan, background = Navy, surface = Panel)) {
         Row(Modifier.fillMaxSize().background(Navy)) {
-            Column(Modifier.width(76.dp).fillMaxHeight().padding(vertical=18.dp), horizontalAlignment=Alignment.CenterHorizontally) {
-                Text("C", color=Cyan, fontSize=30.sp, fontWeight=FontWeight.Black)
-                Spacer(Modifier.height(24.dp))
-                listOf("Home","AI Chat","Prediction Lab","Task Manager","Settings").forEach { item ->
-                    IconButton(onClick={page=item}) {
-                        Icon(when(item){"Home"->Icons.Default.Home;"AI Chat"->Icons.Default.Chat;"Prediction Lab"->Icons.Default.ShowChart;"Task Manager"->Icons.Default.CheckCircle;else->Icons.Default.Settings}, item, tint=if(page==item) Cyan else Muted)
+            Column(
+                Modifier.width(116.dp).fillMaxHeight().padding(vertical = 12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text("CALVIN", color = Cyan, fontSize = 13.sp, fontWeight = FontWeight.Black)
+                Spacer(Modifier.height(10.dp))
+                LazyColumn(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    items(modules) { item ->
+                        val selected = page == item
+                        Text(
+                            item,
+                            color = if (selected) Navy else Muted,
+                            fontSize = 10.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 5.dp)
+                                .background(if (selected) Cyan else Color.Transparent, RoundedCornerShape(8.dp))
+                                .clickable { page = item; input = ""; output = "Ready: $item" }
+                                .padding(horizontal = 7.dp, vertical = 10.dp)
+                        )
                     }
                 }
             }
-            Column(Modifier.fillMaxSize().padding(end=16.dp)) {
-                Row(Modifier.fillMaxWidth().padding(top=22.dp,bottom=12.dp), verticalAlignment=Alignment.CenterVertically) {
+            Column(Modifier.fillMaxSize().padding(end = 14.dp)) {
+                Row(Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("CALVIN THE AI", color=Color.White, fontWeight=FontWeight.Bold, fontSize=20.sp)
-                        Text("PERSONAL INTELLIGENCE PLATFORM", color=Cyan, fontSize=9.sp, letterSpacing=1.5.sp)
+                        Text("CALVIN THE AI", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 19.sp)
+                        Text("GENERATION 3 • INFINIX EDITION", color = Cyan, fontSize = 9.sp, letterSpacing = 1.sp)
                     }
-                    Text("GEN 3", color=Cyan, fontSize=11.sp)
+                    Text("LOCAL", color = Muted, fontSize = 10.sp)
                 }
-                OutlinedTextField(query,{query=it},Modifier.fillMaxWidth(),singleLine=true,placeholder={Text("Search modules and tools…",color=Muted)},leadingIcon={Icon(Icons.Default.Search,null)})
+                OutlinedTextField(
+                    value = search,
+                    onValueChange = { search = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    placeholder = { Text("Find a module…", color = Muted) },
+                    leadingIcon = { Icon(Icons.Default.Search, null) }
+                )
+                if (search.isNotBlank()) {
+                    LazyColumn(Modifier.heightIn(max = 130.dp)) {
+                        items(modules.filter { it.contains(search, true) }) { item ->
+                            Text(item, color = Cyan, modifier = Modifier.fillMaxWidth().clickable {
+                                page = item; search = ""; input = ""; output = "Ready: $item"
+                            }.padding(9.dp))
+                        }
+                    }
+                }
                 Spacer(Modifier.height(12.dp))
-                LazyColumn(Modifier.weight(1f), verticalArrangement=Arrangement.spacedBy(12.dp)) {
+                LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     item {
-                        when(page) {
-                            "AI Chat" -> ChatPanel(prompt,{prompt=it},response,{response=it})
-                            "Task Manager" -> TaskPanel(tasks,{tasks=it})
-                            "Prediction Lab" -> InfoPanel("Prediction Laboratory","Import a dataset, inspect quality, establish a baseline, train candidate models and evaluate on unseen data.","CSV / Excel / JSON • validation • backtesting • calibration")
-                            "Mathematics Lab" -> InfoPanel("Mathematics Laboratory","Numerical and symbolic workbench. Enter an expression in AI Chat or connect a computation service.","Algebra • calculus • statistics • matrices • optimisation")
-                            "Security Centre" -> InfoPanel("Security Centre","Local app shell uses Android platform security. No account backend or remote security monitoring is configured yet.","No secrets embedded • HTTPS-only policy • device-level controls")
-                            "Model Centre" -> InfoPanel("Model Centre","Provider adapters are planned. Add credentials only through a secure backend integration; never paste private keys into shared projects.","Provider registry • model capabilities • routing")
-                            "Settings" -> InfoPanel("Settings","CALVIN preferences and privacy controls.","Theme • privacy • account • permissions")
-                            else -> HomePanel(page)
-                        }
-                    }
-                    items(modules.filter { it.contains(query,true) && it!=page }) { module ->
-                        Card(Modifier.fillMaxWidth().clickable { page=module }, colors=CardDefaults.cardColors(containerColor=Panel), shape=RoundedCornerShape(14.dp)) {
-                            Row(Modifier.padding(16.dp),verticalAlignment=Alignment.CenterVertically) {
-                                Text(module,color=Color.White,modifier=Modifier.weight(1f),fontWeight=FontWeight.Medium)
-                                Icon(Icons.Default.ChevronRight,null,tint=Cyan)
+                        if (page == "Home") {
+                            Card(colors = CardDefaults.cardColors(containerColor = Panel)) {
+                                Column(Modifier.padding(18.dp)) {
+                                    Text("Your AI workspace", color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+                                    Text("Choose any module from the left. Search finds every module.", color = Muted)
+                                    Spacer(Modifier.height(12.dp))
+                                    Text("OBSERVE  →  REASON  →  PLAN  →  VERIFY", color = Cyan, fontSize = 11.sp)
+                                    Spacer(Modifier.height(12.dp))
+                                    Text("Local actions available: calculator, task list, notes, file picker, voice recognition, browser research and sharing.", color = Muted)
+                                }
                             }
+                            Text("ALL MODULES", color = Cyan, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                            modules.filter { it != "Home" }.forEach { item ->
+                                Card(
+                                    Modifier.fillMaxWidth().clickable { page = item; input = ""; output = "Ready: $item" },
+                                    colors = CardDefaults.cardColors(containerColor = Panel)
+                                ) {
+                                    Row(Modifier.padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Text(item, color = Color.White, modifier = Modifier.weight(1f))
+                                        Icon(Icons.Default.ChevronRight, null, tint = Cyan)
+                                    }
+                                }
+                            }
+                        } else if (page == "Task Manager") {
+                            TaskManager(tasks, { saveTasks(it) }, input, { input = it })
+                        } else if (page == "Knowledge Library") {
+                            FeatureCard(page, moduleDescription(page), input, { input = it }, { performAction() }, output)
+                            notes.forEachIndexed { index, note ->
+                                Card(colors = CardDefaults.cardColors(containerColor = Panel)) {
+                                    Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Text(note, color = Color.White, modifier = Modifier.weight(1f))
+                                        IconButton(onClick = { saveNotes(notes.filterIndexed { i, _ -> i != index }) }) {
+                                            Icon(Icons.Default.Delete, null, tint = Muted)
+                                        }
+                                    }
+                                }
+                            }
+                        } else {
+                            FeatureCard(page, moduleDescription(page), input, { input = it }, { performAction() }, output,
+                                extra = if (page == "Night Watch") "Indicator: ${if (watchEnabled) "ON" else "OFF"}" else null,
+                                onShare = { if (input.isNotBlank()) shareText("CALVIN $page", input) else output = "Nothing to share yet." })
                         }
                     }
                 }
-                Text("CALVIN • Local interface build 1.0.0",color=Muted,fontSize=10.sp,modifier=Modifier.padding(vertical=10.dp))
+                Text("CALVIN • Actions run locally unless a connected service is explicitly configured.", color = Muted, fontSize = 9.sp, modifier = Modifier.padding(vertical = 9.dp))
             }
         }
     }
 }
 
-@Composable fun HomePanel(page:String) {
-    Column(verticalArrangement=Arrangement.spacedBy(12.dp)) {
-        Card(colors=CardDefaults.cardColors(containerColor=Panel)) {
-            Column(Modifier.padding(20.dp)) {
-                Text("Good to see you.",color=Color.White,fontSize=24.sp,fontWeight=FontWeight.Bold)
-                Text("Your AI operating environment.",color=Muted)
-                Spacer(Modifier.height(14.dp))
-                Text("OBSERVE  →  REASON  →  PLAN  →  VERIFY",color=Cyan,fontSize=11.sp)
+@Composable
+private fun FeatureCard(
+    title: String, description: String, input: String, onInput: (String) -> Unit,
+    onRun: () -> Unit, output: String, extra: String? = null, onShare: (() -> Unit)? = null
+) {
+    Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp)) {
+        Column(Modifier.fillMaxWidth().padding(17.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(title, color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+            Text(description, color = Muted, fontSize = 13.sp)
+            if (extra != null) Text(extra, color = Cyan, fontSize = 12.sp)
+            OutlinedTextField(
+                value = input, onValueChange = onInput, modifier = Modifier.fillMaxWidth(),
+                label = { Text(inputLabel(title)) }, minLines = if (title == "AI Chat" || title.contains("Builder")) 3 else 1
+            )
+            Button(onClick = onRun, modifier = Modifier.fillMaxWidth()) { Text(actionLabel(title)) }
+            if (onShare != null) OutlinedButton(onClick = onShare, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Default.Share, null); Spacer(Modifier.width(7.dp)); Text("Share result")
             }
+            Text(output, color = Color.White, fontSize = 12.sp)
         }
-        Text("CAPABILITY CENTRE",color=Muted,fontSize=11.sp,fontWeight=FontWeight.Bold)
-        Text("Choose a module below or use the navigation rail. Cloud AI, agent execution and deployment require configured services.",color=Muted)
     }
 }
-@Composable fun InfoPanel(title:String,body:String,detail:String) {
-    Card(colors=CardDefaults.cardColors(containerColor=Panel)) { Column(Modifier.padding(20.dp)) {
-        Text(title,color=Color.White,fontSize=21.sp,fontWeight=FontWeight.Bold)
-        Spacer(Modifier.height(10.dp)); Text(body,color=Muted)
-        Spacer(Modifier.height(14.dp)); Text(detail,color=Cyan,fontSize=12.sp)
-    } }
-}
-@Composable fun ChatPanel(prompt:String,onPrompt:(String)->Unit,response:String,onResponse:(String)->Unit) {
-    Column(verticalArrangement=Arrangement.spacedBy(10.dp)) {
-        InfoPanel("AI Chat","This initial build provides the interaction surface. A live assistant requires a configured provider and secure backend.","No model is falsely represented as connected.")
-        OutlinedTextField(prompt,onPrompt,Modifier.fillMaxWidth(),label={Text("Your instruction")},minLines=3)
-        Button(onClick={onResponse(if(prompt.isBlank()) "Enter an instruction first." else "Request saved locally in this session. Connect a provider backend to execute: $prompt")},modifier=Modifier.fillMaxWidth()) { Text("Submit instruction") }
-        Text(response,color=Muted)
-    }
-}
-@Composable fun TaskPanel(tasks:List<String>,onTasks:(List<String>)->Unit) {
-    var task by remember { mutableStateOf("") }
-    Column(verticalArrangement=Arrangement.spacedBy(10.dp)) {
-        Text("TASK MANAGER",color=Color.White,fontSize=21.sp,fontWeight=FontWeight.Bold)
-        OutlinedTextField(task,{task=it},Modifier.fillMaxWidth(),label={Text("New task")})
-        Button(onClick={if(task.isNotBlank()){onTasks(tasks+task.trim());task=""}},modifier=Modifier.fillMaxWidth()) { Text("Add task") }
-        tasks.forEachIndexed { index,value ->
-            Card(colors=CardDefaults.cardColors(containerColor=Panel)) {
-                Row(Modifier.fillMaxWidth().padding(12.dp),verticalAlignment=Alignment.CenterVertically) {
-                    Text(value,color=Color.White,modifier=Modifier.weight(1f))
-                    IconButton(onClick={onTasks(tasks.filterIndexed{ i,_->i!=index })}) { Icon(Icons.Default.Delete,null,tint=Muted) }
+
+@Composable
+private fun TaskManager(tasks: List<String>, onTasks: (List<String>) -> Unit, input: String, onInput: (String) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("TASK MANAGER", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+        Text("Tasks are saved on this device and remain after closing the app.", color = Muted)
+        OutlinedTextField(input, onInput, Modifier.fillMaxWidth(), label = { Text("New task") })
+        Button(onClick = { if (input.isNotBlank()) onTasks(tasks + input.trim()) ; onInput("") }, modifier = Modifier.fillMaxWidth()) {
+            Icon(Icons.Default.Add, null); Spacer(Modifier.width(6.dp)); Text("Add task")
+        }
+        if (tasks.isEmpty()) Text("No tasks yet.", color = Muted)
+        tasks.forEachIndexed { index, task ->
+            Card(colors = CardDefaults.cardColors(containerColor = Panel)) {
+                Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(task, color = Color.White, modifier = Modifier.weight(1f))
+                    IconButton(onClick = { onTasks(tasks.filterIndexed { i, _ -> i != index }) }) {
+                        Icon(Icons.Default.Delete, null, tint = Muted)
+                    }
                 }
             }
         }
+    }
+}
+
+private fun moduleDescription(page: String): String = when (page) {
+    "AI Chat" -> "Write a prompt. A live answer requires a secure AI provider backend; this APK does not pretend a model is connected."
+    "AI Council" -> "Prepare a multi-model debate brief. Real council voting requires multiple connected model providers."
+    "Prediction Lab" -> "Choose a dataset file. Training, validation and forecasts need the data-science engine, which is not connected yet."
+    "Mathematics Lab" -> "Calculate arithmetic expressions locally. Supports +, -, *, /, parentheses and decimal numbers."
+    "Research Centre" -> "Search the public web in your phone browser."
+    "Opportunity Hunter" -> "Research public opportunities and website quality topics. Automatic crawling and defect verification are not enabled."
+    "Autonomous Agent" -> "Add a clearly described task to your on-device queue. Background execution is not enabled."
+    "Vision Centre" -> "Choose an image from your phone. AI image analysis requires a connected vision provider."
+    "Voice Centre" -> "Open Android speech recognition so you can speak a phrase."
+    "Night Watch" -> "Toggle the in-app indicator. This is not camera surveillance or a background monitoring service."
+    "Developer Studio" -> "Prepare and share a development brief or starter code."
+    "App Builder" -> "Create and share an Android app project brief."
+    "Website Builder" -> "Create and share a small HTML starter page."
+    "Deployment Centre" -> "Open the project's build workflow. Live deployment requires hosting credentials and infrastructure."
+    "Business Intelligence" -> "Choose a dataset. Charts and analysis require the data engine."
+    "Documents" -> "Type text and share it to a document or notes app."
+    "Knowledge Library" -> "Save notes locally on this phone."
+    "Model Centre" -> "Review provider documentation. No model provider is configured in this build."
+    "Security Centre" -> "Open Android's app settings to review CALVIN permissions."
+    "Project Manager" -> "Save project milestones in the local task list."
+    "Diagnostics" -> "Display app, Android device and local-storage diagnostics."
+    "Settings" -> "Open Android app settings to manage permissions and app storage."
+    else -> "Select an action to continue."
+}
+
+private fun inputLabel(page: String): String = when (page) {
+    "Mathematics Lab" -> "Expression, e.g. (12+8)/4"
+    "Research Centre" -> "Research topic"
+    "Opportunity Hunter" -> "Business, website or market"
+    "Vision Centre" -> "Optional image note"
+    "Voice Centre" -> "Optional voice prompt"
+    "Documents" -> "Document text"
+    "Knowledge Library" -> "Note to save"
+    "Autonomous Agent" -> "Task description"
+    "Project Manager" -> "Project or milestone"
+    else -> "Enter your request"
+}
+
+private fun actionLabel(page: String): String = when (page) {
+    "AI Chat" -> "Prepare AI request"
+    "AI Council" -> "Prepare council brief"
+    "Prediction Lab", "Business Intelligence" -> "Choose dataset"
+    "Mathematics Lab" -> "Calculate"
+    "Research Centre" -> "Search the web"
+    "Opportunity Hunter" -> "Research opportunities"
+    "Autonomous Agent" -> "Add to task queue"
+    "Vision Centre" -> "Choose image"
+    "Voice Centre" -> "Start voice recognition"
+    "Night Watch" -> "Toggle Night Watch"
+    "Developer Studio", "App Builder", "Website Builder" -> "Generate starter"
+    "Deployment Centre" -> "Open build workflow"
+    "Documents" -> "Share document"
+    "Knowledge Library" -> "Save note"
+    "Model Centre" -> "Open provider information"
+    "Security Centre", "Settings" -> "Open Android settings"
+    "Project Manager" -> "Save project item"
+    "Diagnostics" -> "Run diagnostics"
+    else -> "Run"
+}
+
+private class SafeCalculator(private val source: String) {
+    private var pos = 0
+    private val text = source.replace(" ", "")
+    fun parse(): Double {
+        val value = expression()
+        if (pos != text.length || !value.isFinite()) throw IllegalArgumentException()
+        return value
+    }
+    private fun expression(): Double {
+        var value = term()
+        while (pos < text.length && (text[pos] == '+' || text[pos] == '-')) {
+            val op = text[pos++]
+            val next = term()
+            value = if (op == '+') value + next else value - next
+        }
+        return value
+    }
+    private fun term(): Double {
+        var value = factor()
+        while (pos < text.length && (text[pos] == '*' || text[pos] == '/')) {
+            val op = text[pos++]
+            val next = factor()
+            if (op == '/' && next == 0.0) throw ArithmeticException()
+            value = if (op == '*') value * next else value / next
+        }
+        return value
+    }
+    private fun factor(): Double {
+        if (pos >= text.length) throw IllegalArgumentException()
+        if (text[pos] == '+') { pos++; return factor() }
+        if (text[pos] == '-') { pos++; return -factor() }
+        if (text[pos] == '(') {
+            pos++
+            val value = expression()
+            if (pos >= text.length || text[pos++] != ')') throw IllegalArgumentException()
+            return value
+        }
+        val start = pos
+        while (pos < text.length && (text[pos].isDigit() || text[pos] == '.')) pos++
+        if (start == pos) throw IllegalArgumentException()
+        return text.substring(start, pos).toDouble()
     }
 }
