@@ -491,7 +491,7 @@ fun CalvinApp() {
                             }
                         }
                     } else if (page == "Knowledge Library") {
-                        item { FeatureCard(page, moduleDescription(page), input, { input = it }, { performAction() }, output) }
+                        item { FeatureCard(page, moduleDescription(page), input, { input = it }, { performAction() }, output, busy = backendBusy) }
                         items(notes) { note ->
                             Card(colors = CardDefaults.cardColors(containerColor = Panel)) {
                                 Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -525,6 +525,7 @@ fun CalvinApp() {
                         item {
                             FeatureCard(page, moduleDescription(page), input, { input = it }, { performAction() }, output,
                                 extra = if (page == "Night Watch") "Indicator: ${if (watchEnabled) "ON" else "OFF"}" else null,
+                                busy = backendBusy,
                                 onShare = { if (input.isNotBlank()) shareText("CALVIN $page", input) else output = "Nothing to share yet." })
                         }
                     }
@@ -539,7 +540,7 @@ fun CalvinApp() {
 @Composable
 private fun FeatureCard(
     title: String, description: String, input: String, onInput: (String) -> Unit,
-    onRun: () -> Unit, output: String, extra: String? = null, onShare: (() -> Unit)? = null
+    onRun: () -> Unit, output: String, extra: String? = null, busy: Boolean = false, onShare: (() -> Unit)? = null
 ) {
     Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(22.dp), elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)) {
         Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -550,7 +551,7 @@ private fun FeatureCard(
                 value = input, onValueChange = onInput, modifier = Modifier.fillMaxWidth(),
                 label = { Text(inputLabel(title)) }, minLines = if (title == "AI Chat" || title.contains("Builder")) 3 else 1
             )
-            Button(onClick = onRun, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp), shape = RoundedCornerShape(16.dp), enabled = title == "Night Watch" || title == "Diagnostics" || title == "Model Centre" || title == "Deployment Centre" || title == "Security Centre" || title == "Settings" || title == "Voice Centre" || input.isNotBlank()) { Text(actionLabel(title), fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
+            Button(onClick = onRun, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp), shape = RoundedCornerShape(16.dp), enabled = !busy && (title == "Night Watch" || title == "Diagnostics" || title == "Model Centre" || title == "Deployment Centre" || title == "Security Centre" || title == "Settings" || title == "Voice Centre" || input.isNotBlank())) { Text(if (busy) "CALVIN is working…" else actionLabel(title), fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
             if (onShare != null) OutlinedButton(onClick = onShare, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Default.Share, null); Spacer(Modifier.width(7.dp)); Text("Share result")
             }
@@ -623,12 +624,12 @@ private fun inputLabel(page: String): String = when (page) {
 
 private fun actionLabel(page: String): String = when (page) {
     "AI Chat" -> "Send to Calvin"
-    "AI Council" -> "Prepare council brief"
+    "AI Council" -> "Ask AI Council"
     "Prediction Lab", "Business Intelligence" -> "Choose dataset"
     "Mathematics Lab" -> "Calculate"
     "Research Centre" -> "Search the web"
     "Opportunity Hunter" -> "Research opportunities"
-    "Autonomous Agent" -> "Add to task queue"
+    "Autonomous Agent" -> "Ask CALVIN to plan task"
     "Vision Centre" -> "Choose image"
     "Voice Centre" -> "Start voice recognition"
     "Night Watch" -> "View privacy status"
