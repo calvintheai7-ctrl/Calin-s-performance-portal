@@ -1,6 +1,11 @@
 package ai.calvin.mobile
 
 import android.content.Intent
+import android.app.Activity
+import android.speech.RecognizerIntent
+import android.speech.tts.TextToSpeech
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
@@ -77,6 +82,31 @@ fun CalvinApp() {
     var backendUrl by remember { mutableStateOf(prefs.getString("backend_url", "") ?: "") }
     var backendBusy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val ttsEngine = remember { mutableStateOf<TextToSpeech?>(null) }
+    DisposableEffect(context) {
+        val engine = TextToSpeech(context) { status ->
+            if (status == TextToSpeech.SUCCESS) {
+                ttsEngine.value?.let { ready ->
+                    ready.language = Locale.US
+                    ready.setPitch(0.84f)
+                    ready.setSpeechRate(0.94f)
+                    ready.voices?.firstOrNull { it.name.contains("male", ignoreCase = true) && it.locale.language == "en" }?.let { ready.voice = it }
+                }
+            }
+        }
+        ttsEngine.value = engine
+        onDispose { engine.stop(); engine.shutdown(); ttsEngine.value = null }
+    }
+    val speechLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty()
+            if (spoken.isNotBlank()) {
+                page = "AI Chat"
+                input = spoken
+                output = "I heard: $spoken. Tap Send to ask Calvin."
+            }
+        }
+    }
 
     fun callCalvinBackend(path: String, payload: JSONObject, responseField: String? = null) {
         val base = backendUrl.trim().trimEnd('/')
@@ -122,6 +152,9 @@ fun CalvinApp() {
                 } finally {
                     connection?.disconnect()
                 }
+            }
+            if (path == "/v1/chat" || path == "/v1/council") {
+                ttsEngine.value?.speak(output, TextToSpeech.QUEUE_FLUSH, null, "calvin-reply")
             }
             backendBusy = false
         }
@@ -212,11 +245,11 @@ fun CalvinApp() {
             }
             "Voice Centre" -> {
                 try {
-                    context.startActivity(Intent("android.speech.action.RECOGNIZE_SPEECH").apply {
-                        putExtra("android.speech.extra.LANGUAGE_MODEL", "free_form")
-                        putExtra("android.speech.extra.PROMPT", "Speak to CALVIN")
+                    speechLauncher.launch(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                        putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                        putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.US.toLanguageTag())
+                        putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak to CALVIN")
                     })
-                    output = "Voice recognition opened. Results depend on the speech service installed on your phone."
                 } catch (_: Exception) {
                     output = "No speech recognition service is installed or available."
                 }
