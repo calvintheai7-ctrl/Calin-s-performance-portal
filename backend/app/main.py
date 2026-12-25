@@ -9,9 +9,11 @@ from __future__ import annotations
 import asyncio
 import os
 import re
+import ipaddress
+import socket
 from datetime import datetime, timezone
 from typing import Any
-from urllib.parse import urlparse
+from urllib.parse import urlparse, urljoin
 
 import httpx
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
@@ -87,28 +89,47 @@ async def council(req: ChatRequest) -> dict[str, Any]:
                                      "\n".join(f"{x['role']}: {x['response']}" for x in results))
     return {"perspectives": results, "synthesis": synthesis, "model": MODEL}
 
-def normalize_public_url(raw: str) -> str:
-    parsed = urlparse(raw)
+async def normalize_public_url(raw: str) -> str:
+    """Accept only public HTTP(S) destinations; reject private/reserved DNS answers."""
+    parsed = urlparse(raw.strip())
     if parsed.scheme not in ("http", "https") or not parsed.hostname:
         raise HTTPException(400, "Provide a valid public http(s) URL.")
-    if parsed.username or parsed.password:
-        raise HTTPException(400, "URLs containing credentials are not allowed.")
-    host = parsed.hostname.lower()
-    if host in {"localhost", "127.0.0.1", "::1"} or host.endswith(".local"):
+    if parsed.username or parsed.password or parsed.port not in (None, 80, 443):
+        raise HTTPException(400, "Credentials and non-standard ports are not allowed.")
+    host = parsed.hostname.rstrip(".").lower()
+    if host == "localhost" or host.endswith((".localhost", ".local", ".internal", ".test")):
         raise HTTPException(400, "Private/local targets are not allowed.")
-    return raw
+    try:
+        records = await asyncio.to_thread(socket.getaddrinfo, host, parsed.port or (443 if parsed.scheme == "https" else 80), 0, socket.SOCK_STREAM)
+    except (socket.gaierror, OSError):
+        raise HTTPException(400, "Target hostname could not be resolved.")
+    addresses = {ipaddress.ip_address(record[4][0].split("%")[0]) for record in records}
+    if not addresses or any(not address.is_global for address in addresses):
+        raise HTTPException(400, "Targets resolving to private, loopback, link-local, or reserved IP addresses are blocked.")
+    return parsed.geturl()
+
+async def checked_request(client: httpx.AsyncClient, method: str, url: str) -> httpx.Response:
+    # Redirects are never followed; each destination must be independently validated.
+    await normalize_public_url(url)
+    return await client.request(method, url, follow_redirects=False)
 
 async def scan_one(url: str) -> dict[str, Any]:
     headers = {"User-Agent": "CALVIN-Opportunity-Research/0.1 (+public-site quality audit)"}
     findings: list[str] = []
     status = None
     try:
-        async with httpx.AsyncClient(timeout=15, follow_redirects=True, headers=headers) as client:
-            response = await client.get(url)
+        async with httpx.AsyncClient(timeout=15, follow_redirects=False, headers=headers) as client:
+            response = await checked_request(client, "GET", url)
             status = response.status_code
             if status >= 400:
                 findings.append(f"Homepage returned HTTP {status}.")
-            soup = BeautifulSoup(response.text[:2_000_000], "html.parser")
+            if response.is_redirect:
+                findings.append("Homepage redirects; redirect was not followed for safety.")
+                return {"url": url, "checked_at": datetime.now(timezone.utc).isoformat(), "http_status": status, "findings": findings, "checked_links": 0}
+            if len(response.content) > 2_000_000:
+                findings.append("Page exceeded the 2 MB analysis limit.")
+                return {"url": url, "checked_at": datetime.now(timezone.utc).isoformat(), "http_status": status, "findings": findings, "checked_links": 0}
+            soup = BeautifulSoup(response.text, "html.parser")
             title = soup.title.get_text(" ", strip=True) if soup.title else ""
             if not title:
                 findings.append("No document title was detected.")
@@ -123,15 +144,15 @@ async def scan_one(url: str) -> dict[str, Any]:
                 href = link.get("href", "")
                 if href.startswith(("http://", "https://")) and urlparse(href).hostname == urlparse(url).hostname:
                     try:
-                        head = await client.head(href)
-                        if head.status_code >= 400:
+                        head = await checked_request(client, "HEAD", href)
+                        if head.is_redirect or head.status_code >= 400:
                             broken.append(href)
                     except httpx.HTTPError:
                         pass
             if broken:
                 findings.append(f"{len(broken)} same-site links failed a HEAD check (sample: {broken[:5]}).")
             return {"url": url, "checked_at": datetime.now(timezone.utc).isoformat(), "http_status": status,
-                    "title": title, "findings": findings, "checked_links": min(30, len(soup.find_all("a", href=True)))}
+                    "title": title, "findings": findings, "checked_links": min(30, len(soup.find_all("a", href=True))), "confidence": "low; heuristic checks only"}
     except httpx.HTTPError as exc:
         return {"url": url, "checked_at": datetime.now(timezone.utc).isoformat(), "http_status": status,
                 "findings": [f"Could not fetch public page: {type(exc).__name__}"], "checked_links": 0}
@@ -159,4 +180,4 @@ async def scan_target(req: TargetRequest) -> dict[str, Any]:
 @app.get("/v1/opportunities")
 async def opportunities() -> dict[str, Any]:
     return {"targets": sorted(opportunity_targets), "findings": opportunity_findings[:50],
-            "note": "Automated checks are heuristic leads, not proof of defects. Obtain owner authorization before changing any website."}
+            "note": "Automated checks are heuristic leads, not proof of defects. Obtain owner authorization before changing any website. Redirects are not followed; targets resolving to non-public IPs are blocked."}
