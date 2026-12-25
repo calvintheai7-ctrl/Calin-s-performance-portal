@@ -1,6 +1,8 @@
 package ai.calvin.mobile
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.app.Activity
 import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
@@ -99,7 +101,27 @@ fun CalvinApp() {
         ttsEngine.value = engine
         onDispose { engine.stop(); engine.shutdown(); ttsEngine.value = null }
     }
-    val speechLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+    val nightWatchPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { grants ->
+        val cameraGranted = grants[Manifest.permission.CAMERA] == true ||
+            androidx.core.content.ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+        if (cameraGranted) {
+            val intent = Intent(context, NightWatchService::class.java)
+            try {
+                androidx.core.content.ContextCompat.startForegroundService(context, intent)
+                watchEnabled = true
+                output = "Night Watch is ON. Motion-triggered video clips are saved offline in the app's NightWatch folder. Keep the camera aimed only at an area you are authorized to monitor."
+            } catch (e: Exception) {
+                watchEnabled = false
+                output = "Could not start Night Watch: ${e.message ?: "Android blocked the camera service"}"
+            }
+        } else {
+            watchEnabled = false
+            output = "Camera permission is required to start Night Watch."
+        }
+    }
+\n    val speechLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == Activity.RESULT_OK) {
             val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty()
             if (spoken.isNotBlank()) {
@@ -257,8 +279,13 @@ fun CalvinApp() {
                 }
             }
             "Night Watch" -> {
-                watchEnabled = !watchEnabled
-                output = if (watchEnabled) "Night Watch indicator is ON inside this app. Camera/background monitoring is not implemented." else "Night Watch indicator is OFF."
+                if (watchEnabled) {
+                    context.startService(Intent(context, NightWatchService::class.java).setAction(NightWatchService.ACTION_STOP))
+                    watchEnabled = false
+                    output = "Night Watch is OFF. Camera monitoring has stopped."
+                } else {
+                    nightWatchPermissionLauncher.launch(arrayOf(Manifest.permission.CAMERA))
+                }
             }
             "Developer Studio", "App Builder", "Website Builder" -> {
                 if (value.isBlank()) output = "Describe what you want to build first."
