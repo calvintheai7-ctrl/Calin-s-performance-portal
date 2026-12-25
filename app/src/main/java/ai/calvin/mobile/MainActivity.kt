@@ -424,17 +424,45 @@ fun CalvinApp() {
                             }
                         }
                         menuGroups.forEach { (group, entries) ->
-                            item { Text(group, color = Cyan, fontWeight = FontWeight.Bold, fontSize = 11.sp) }
-                            items(entries.filter { it != "Home" }) { entry ->
-                                Card(
-                                    Modifier.fillMaxWidth().clickable { page = entry; input = ""; output = "Ready: $entry" },
-                                    colors = CardDefaults.cardColors(containerColor = Panel)
-                                ) {
-                                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 15.dp),
-                                        verticalAlignment = Alignment.CenterVertically) {
-                                        Text(entry, color = Color.White, fontSize = 15.sp, modifier = Modifier.weight(1f))
-                                        Icon(Icons.Default.ChevronRight, null, tint = Cyan)
+                            item {
+                                Text(group, color = Cyan, fontWeight = FontWeight.Bold, fontSize = 11.sp,
+                                    modifier = Modifier.padding(top = 8.dp, bottom = 2.dp))
+                            }
+                            items(entries.filter { it != "Home" }.chunked(2)) { pair ->
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    pair.forEach { entry ->
+                                        Card(
+                                            Modifier.weight(1f).heightIn(min = 76.dp).clickable {
+                                                page = entry
+                                                input = ""
+                                                output = "Ready: $entry"
+                                            },
+                                            colors = CardDefaults.cardColors(containerColor = Panel),
+                                            shape = RoundedCornerShape(14.dp)
+                                        ) {
+                                            Row(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 12.dp),
+                                                verticalAlignment = Alignment.CenterVertically) {
+                                                Text(entry, color = Color.White, fontSize = 13.sp,
+                                                    modifier = Modifier.weight(1f))
+                                                Icon(Icons.Default.ChevronRight, null, tint = Cyan)
+                                            }
+                                        }
                                     }
+                                    if (pair.size == 1) Spacer(Modifier.weight(1f))
+                                }
+                            }
+                        }
+                        item {
+                            Card(colors = CardDefaults.cardColors(containerColor = Panel),
+                                shape = RoundedCornerShape(14.dp)) {
+                                Column(Modifier.fillMaxWidth().padding(16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text("BATTERY & PRIVACY", color = Cyan, fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold)
+                                    Text("CALVIN does not run a background camera, microphone, location tracker, or battery-draining wake lock in this build.",
+                                        color = Color.White, fontSize = 13.sp)
+                                    Text("Features run only when you open and use them. Android may still use battery for network requests, speech recognition, and text-to-speech while active.",
+                                        color = Muted, fontSize = 12.sp)
                                 }
                             }
                         }
@@ -445,7 +473,7 @@ fun CalvinApp() {
                             Card(colors = CardDefaults.cardColors(containerColor = Panel)) {
                                 Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                                     Text("CALVIN SERVER", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                                    Text("This phone is preconnected to your CALVIN Cloudflare Worker. You can change the HTTPS address here if you deploy a different server.", color = Muted)
+                                    Text("This phone is preconnected to your CALVIN Cloudflare Worker. You can change the HTTPS address here if you deploy a different server. CALVIN does not start background camera or microphone monitoring, keep the CPU awake, or request unrestricted battery use.", color = Muted)
                                     OutlinedTextField(value = backendUrl, onValueChange = { backendUrl = it },
                                         modifier = Modifier.fillMaxWidth(), label = { Text("Server HTTPS URL") },
                                         placeholder = { Text("https://your-worker.workers.dev") }, singleLine = true)
@@ -455,7 +483,7 @@ fun CalvinApp() {
                                         output = if (backendUrl.startsWith("https://")) "Server address saved on this phone. Use AI Chat to test the connection." else "A secure https:// address is required."
                                     }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text("Save server address") }
                                     Text(output, color = Color.White, fontSize = 13.sp)
-                                    Text("The private Worker uses the free Cloudflare Workers AI model when its AI binding is configured.", color = Muted, fontSize = 12.sp)
+                                    Text("Battery-friendly by design: no always-running background service, no wake lock, and no battery-optimization exemption request. Network and speech features use power only while active. The private Worker uses the free Cloudflare Workers AI model when its AI binding is configured.", color = Muted, fontSize = 12.sp)
                                 }
                             }
                         }
@@ -519,7 +547,7 @@ private fun FeatureCard(
                 value = input, onValueChange = onInput, modifier = Modifier.fillMaxWidth(),
                 label = { Text(inputLabel(title)) }, minLines = if (title == "AI Chat" || title.contains("Builder")) 3 else 1
             )
-            Button(onClick = onRun, modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp), enabled = true) { Text(actionLabel(title), fontSize = 15.sp) }
+            Button(onClick = onRun, modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp), enabled = title == "Night Watch" || title == "Diagnostics" || title == "Model Centre" || title == "Deployment Centre" || title == "Security Centre" || title == "Settings" || input.isNotBlank()) { Text(actionLabel(title), fontSize = 15.sp) }
             if (onShare != null) OutlinedButton(onClick = onShare, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Default.Share, null); Spacer(Modifier.width(7.dp)); Text("Share result")
             }
