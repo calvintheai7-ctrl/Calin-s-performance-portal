@@ -47,6 +47,27 @@ export default {
   const message=String(body.message||"").trim().slice(0,4000);
   if(!message)return json({error:"Please enter a message."},400,origin);
   try {
+
+   if(url.pathname==="/v1/plugins"&&request.method==="GET") {
+    const providers={
+     openai:{configured:!!env.OPENAI_API_KEY,base:"https://api.openai.com/v1",model:env.OPENAI_MODEL||"gpt-4.1-mini",secret:"OPENAI_API_KEY"},
+     groq:{configured:!!env.GROQ_API_KEY,base:"https://api.groq.com/openai/v1",model:env.GROQ_MODEL||"llama-3.3-70b-versatile",secret:"GROQ_API_KEY"},
+     openrouter:{configured:!!env.OPENROUTER_API_KEY,base:"https://openrouter.ai/api/v1",model:env.OPENROUTER_MODEL||"openrouter/auto",secret:"OPENROUTER_API_KEY"},
+     together:{configured:!!env.TOGETHER_API_KEY,base:"https://api.together.xyz/v1",model:env.TOGETHER_MODEL||"meta-llama/Llama-3.3-70B-Instruct-Turbo",secret:"TOGETHER_API_KEY"},
+     cerebras:{configured:!!env.CEREBRAS_API_KEY,base:"https://api.cerebras.ai/v1",model:env.CEREBRAS_MODEL||"llama-3.3-70b",secret:"CEREBRAS_API_KEY"},
+     deepseek:{configured:!!env.DEEPSEEK_API_KEY,base:"https://api.deepseek.com/v1",model:env.DEEPSEEK_MODEL||"deepseek-chat",secret:"DEEPSEEK_API_KEY"}
+    };
+    return json({providers:Object.fromEntries(Object.entries(providers).map(([k,v])=>[k,{configured:v.configured,model:v.model}]))},200,origin);
+   }
+   if(url.pathname==="/v1/plugin-chat") {
+    const id=String(body.provider||"");
+    const configs={openai:{key:env.OPENAI_API_KEY,base:"https://api.openai.com/v1",model:env.OPENAI_MODEL||"gpt-4.1-mini"},groq:{key:env.GROQ_API_KEY,base:"https://api.groq.com/openai/v1",model:env.GROQ_MODEL||"llama-3.3-70b-versatile"},openrouter:{key:env.OPENROUTER_API_KEY,base:"https://openrouter.ai/api/v1",model:env.OPENROUTER_MODEL||"openrouter/auto"},together:{key:env.TOGETHER_API_KEY,base:"https://api.together.xyz/v1",model:env.TOGETHER_MODEL||"meta-llama/Llama-3.3-70B-Instruct-Turbo"},cerebras:{key:env.CEREBRAS_API_KEY,base:"https://api.cerebras.ai/v1",model:env.CEREBRAS_MODEL||"llama-3.3-70b"},deepseek:{key:env.DEEPSEEK_API_KEY,base:"https://api.deepseek.com/v1",model:env.DEEPSEEK_MODEL||"deepseek-chat"}};
+    const p=configs[id];if(!p)return json({error:"Unknown provider."},400,origin);if(!p.key)return json({error:"Provider is not configured. Add its API key as a Cloudflare Worker secret."},400,origin);
+    const upstream=await fetch(p.base+"/chat/completions",{method:"POST",headers:{"Authorization":"Bearer "+p.key,"Content-Type":"application/json"},body:JSON.stringify({model:p.model,messages:[{role:"system",content:SYSTEM},{role:"user",content:message}],temperature:0.3,max_tokens:outputBudget(message)})});
+    const result=await upstream.json();if(!upstream.ok)return json({error:"Provider request failed.",detail:String(result?.error?.message||upstream.statusText).slice(0,220)},502,origin);
+    const response=result?.choices?.[0]?.message?.content;if(!response)return json({error:"Provider returned no answer."},502,origin);
+    return json({response,provider:id,model:p.model},200,origin);
+   }
    if(url.pathname==="/v1/chat") {
     const response=await generate(env,[{role:"system",content:SYSTEM+" Be concise by default. Answer the exact question first; use steps only when useful. Avoid repeating context."},...cleanHistory(body.history),{role:"user",content:message}],outputBudget(message));
     return json({response,model:MODEL},200,origin);
