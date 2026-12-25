@@ -18,6 +18,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,7 +61,7 @@ fun CalvinWorkspaceApp() {
     var history by remember { mutableStateOf(listOf<String>()) }
     var input by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
-    var drawer by remember { mutableStateOf(false) }
+    val drawerState = rememberDrawerState(DrawerValue.Closed)
     var tools by remember { mutableStateOf(false) }
     var tool by remember { mutableStateOf("Chat") }
     var notice by remember { mutableStateOf("") }
@@ -208,7 +210,7 @@ fun CalvinWorkspaceApp() {
     }
 
     ModalNavigationDrawer(
-        drawerState = androidx.compose.material3.rememberDrawerState(if (drawer) DrawerValue.Open else DrawerValue.Closed),
+        drawerState = drawerState,
         drawerContent = {
             ModalDrawerSheet(drawerContainerColor = CPanel, modifier = Modifier.width(300.dp)) {
                 Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -219,7 +221,7 @@ fun CalvinWorkspaceApp() {
                         Text("Executive assistant", color = CMuted, fontSize = 11.sp)
                     }
                 }
-                NavigationDrawerItem(label = { Text("New chat") }, selected = false, icon = { Icon(Icons.Default.Add, null) }, onClick = { lines = emptyList(); temporary = false; drawer = false })
+                NavigationDrawerItem(label = { Text("New chat") }, selected = false, icon = { Icon(Icons.Default.Add, null) }, onClick = { lines = emptyList(); temporary = false; scope.launch { drawerState.close() } })
                 NavigationDrawerItem(label = { Text("Temporary chat") }, selected = temporary, icon = { Icon(Icons.Default.VisibilityOff, null) }, onClick = { temporary = !temporary; lines = emptyList(); drawer = false })
                 NavigationDrawerItem(label = { Text("Projects") }, selected = false, icon = { Icon(Icons.Default.Folder, null) }, onClick = { notice = "Project workspaces are planned; project file storage is not connected yet."; drawer = false })
                 HorizontalDivider(color = CPanel2, modifier = Modifier.padding(vertical = 8.dp))
@@ -238,7 +240,7 @@ fun CalvinWorkspaceApp() {
             topBar = {
                 TopAppBar(
                     title = { Column { Text("Calvin AI", color = CText, fontWeight = FontWeight.SemiBold); Text("AI workspace", color = CMuted, fontSize = 10.sp) } },
-                    navigationIcon = { IconButton(onClick = { drawer = true }) { Icon(Icons.Default.Menu, null, tint = CText) } },
+                    navigationIcon = { IconButton(onClick = { scope.launch { drawerState.open() } }) { Icon(Icons.Default.Menu, null, tint = CText) } },
                     actions = { TextButton(onClick = { notice = "The current backend uses its configured default model. Model switching is not connected yet." }) { Text("Model", color = CMuted); Icon(Icons.Default.ExpandMore, null, tint = CMuted) } },
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = CBg)
                 )
