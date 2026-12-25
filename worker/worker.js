@@ -90,6 +90,13 @@ export default {
     const response=result?.choices?.[0]?.message?.content;if(!response)return json({error:"Provider returned no answer."},502,origin);
     return json({response,provider:id,model:p.model},200,origin);
    }
+   if(url.pathname==="/v1/website") {
+    const prompt="Create a complete, polished, responsive, production-quality single-file website from this brief. Return ONLY valid HTML, beginning with <!doctype html>. Include all CSS and JavaScript inline; no external build tools, no placeholder copy, no markdown fences. Make it mobile-first, accessible, visually distinctive, with working navigation and interactive controls appropriate to the brief. Use semantic HTML, safe DOM APIs, and no secrets or external tracking. Mark unknown contact details as editable placeholders. Brief: "+message;
+    const html=await generate(env,[{role:"system",content:"You are a senior frontend engineer. Output a complete standalone HTML document only. Do not explain your output."},{role:"user",content:prompt}],3500);
+    const cleaned=html.trim().replace(/^\x60{3}(?:html)?\s*/i,"").replace(/\s*\x60{3}$/,"");
+    if(!/^<!doctype html/i.test(cleaned)&&!/^<html[\s>]/i.test(cleaned))return json({error:"The website generator did not return a valid HTML document. Try a more specific brief."},502,origin);
+    return json({html:cleaned,filename:"calvin-website.html",model:MODEL,engine:"calvin-website-builder-v1"},200,origin);
+   }
    if(url.pathname==="/v1/chat") {
     const taskType=classifyTask(message);
     const response=await generate(env,[{role:"system",content:SYSTEM+" Task mode: "+taskType+". Select an appropriate expert perspective for this task and return the most useful complete answer. Keep continuity from recent conversation."},...cleanHistory(body.history),{role:"user",content:message}],outputBudget(message));
