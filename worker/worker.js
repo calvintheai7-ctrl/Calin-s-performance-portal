@@ -39,15 +39,6 @@ export default {
   if(request.method==="OPTIONS")return new Response(null,{status:204,headers:cors(origin)});
   const url=new URL(request.url);
   if(request.method==="GET"&&url.pathname==="/health")return json({service:"CALVIN AI Core",status:"ok",model:MODEL,free_tier_model:true},200,origin);
-  if(request.method!=="POST")return json({error:"Not found"},404,origin);
-  if(limited(request))return json({error:"Calvin is busy. Please wait a minute and try again."},429,origin);
-  let body;
-  try {const raw=await request.text();if(raw.length>20000)return json({error:"Message is too large."},413,origin);body=JSON.parse(raw);}
-  catch{return json({error:"Invalid JSON request."},400,origin);}
-  const message=String(body.message||"").trim().slice(0,4000);
-  if(!message)return json({error:"Please enter a message."},400,origin);
-  try {
-
    if(url.pathname==="/v1/plugins"&&request.method==="GET") {
     const providers={
      openai:{configured:!!env.OPENAI_API_KEY,base:"https://api.openai.com/v1",model:env.OPENAI_MODEL||"gpt-4.1-mini",secret:"OPENAI_API_KEY"},
@@ -59,6 +50,15 @@ export default {
     };
     return json({providers:Object.fromEntries(Object.entries(providers).map(([k,v])=>[k,{configured:v.configured,model:v.model}]))},200,origin);
    }
+  if(request.method!=="POST")return json({error:"Not found"},404,origin);
+  if(limited(request))return json({error:"Calvin is busy. Please wait a minute and try again."},429,origin);
+  let body;
+  try {const raw=await request.text();if(raw.length>20000)return json({error:"Message is too large."},413,origin);body=JSON.parse(raw);}
+  catch{return json({error:"Invalid JSON request."},400,origin);}
+  const message=String(body.message||"").trim().slice(0,4000);
+  if(!message)return json({error:"Please enter a message."},400,origin);
+  try {
+
    if(url.pathname==="/v1/plugin-chat") {
     const id=String(body.provider||"");
     const configs={openai:{key:env.OPENAI_API_KEY,base:"https://api.openai.com/v1",model:env.OPENAI_MODEL||"gpt-4.1-mini"},groq:{key:env.GROQ_API_KEY,base:"https://api.groq.com/openai/v1",model:env.GROQ_MODEL||"llama-3.3-70b-versatile"},openrouter:{key:env.OPENROUTER_API_KEY,base:"https://openrouter.ai/api/v1",model:env.OPENROUTER_MODEL||"openrouter/auto"},together:{key:env.TOGETHER_API_KEY,base:"https://api.together.xyz/v1",model:env.TOGETHER_MODEL||"meta-llama/Llama-3.3-70B-Instruct-Turbo"},cerebras:{key:env.CEREBRAS_API_KEY,base:"https://api.cerebras.ai/v1",model:env.CEREBRAS_MODEL||"llama-3.3-70b"},deepseek:{key:env.DEEPSEEK_API_KEY,base:"https://api.deepseek.com/v1",model:env.DEEPSEEK_MODEL||"deepseek-chat"}};
