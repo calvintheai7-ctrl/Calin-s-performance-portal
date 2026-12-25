@@ -260,16 +260,18 @@ fun CalvinApp() {
                 watchEnabled = !watchEnabled
                 output = if (watchEnabled) "Night Watch indicator is ON inside this app. Camera/background monitoring is not implemented." else "Night Watch indicator is OFF."
             }
-            "Developer Studio", "App Builder", "Website Builder" -> {
+            "Website Builder" -> {
+                if (value.isBlank()) output = "Describe the website you want to create first."
+                else callCalvinBackend("/v1/website", JSONObject().put("message", value), "html")
+            }
+            "Developer Studio", "App Builder" -> {
                 if (value.isBlank()) output = "Describe what you want to build first."
                 else {
-                    val artifact = when (page) {
-                        "Website Builder" -> "<!doctype html><html><head><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Project</title></head><body><main><h1>Project starter</h1><p>${value}</p></main></body></html>"
-                        "App Builder" -> "ANDROID APP PROJECT BRIEF\n\n$value\n\nScreens, user flows, data model, permissions, and tests should be specified before implementation."
-                        else -> "// CALVIN developer brief\n// $value\n\n// Add implementation, tests, and documentation."
-                    }
-                    output = "Starter content prepared. Use Share result to send it to an editor or save it to a compatible app."
-                    shareText("$page starter", artifact)
+                    val artifact = if (page == "App Builder")
+                        "ANDROID APP PROJECT SPECIFICATION\\n\\n$value\\n\\nRequired deliverables: Android Studio project, Gradle configuration, manifest and permissions, Kotlin source, UI screens, data model, automated tests, build instructions, and signed release configuration. This is a specification, not a compiled APK."
+                    else "// CALVIN developer brief\\n// $value\\n\\n// Implementation plan and acceptance tests required."
+                    output = artifact
+                    shareText("$page specification", artifact)
                 }
             }
             "Deployment Centre" -> {
@@ -494,7 +496,7 @@ fun CalvinApp() {
                         item {
                             FeatureCard(page, moduleDescription(page), input, { input = it }, { performAction() }, output,
                                 extra = if (page == "Night Watch") "Indicator: ${if (watchEnabled) "ON" else "OFF"}" else null,
-                                onShare = { if (input.isNotBlank()) shareText("CALVIN $page", input) else output = "Nothing to share yet." })
+                                onShare = { if (output.isNotBlank()) shareText("CALVIN $page result", output) else output = "Nothing to share yet." })
                         }
                     }
                 }
