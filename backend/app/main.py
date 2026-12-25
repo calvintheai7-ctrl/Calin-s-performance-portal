@@ -171,7 +171,7 @@ async def add_target(req: TargetRequest) -> dict[str, Any]:
 
 @app.post("/v1/opportunities/scan")
 async def scan_target(req: TargetRequest) -> dict[str, Any]:
-    url = normalize_public_url(req.url)
+    url = await normalize_public_url(req.url)
     finding = await scan_one(url)
     opportunity_findings.insert(0, finding)
     del opportunity_findings[100:]
