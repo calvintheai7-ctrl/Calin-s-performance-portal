@@ -18,13 +18,21 @@ function cleanHistory(history) {
   if(!Array.isArray(history))return [];
   return history.slice(-8).map(m=>({role:m.role==="assistant"?"assistant":"user",content:String(m.content||"").slice(0,1200)}));
 }
+function outputBudget(message, council=false) {
+  if(council)return 1200;
+  const complex=/(analyse|analyze|compare|design|build|debug|architecture|strategy|step by step|derive|prove|evaluate|review|trade.?off|pros and cons|plan)/i.test(message);
+  const words=message.trim().split(/\\s+/).length;
+  if(!complex && words<18)return 420;
+  if(complex || words>90)return 1100;
+  return 750;
+}
 async function generate(env,messages,maxTokens=700) {
-  const result=await env.AI.run(MODEL,{messages,max_tokens:maxTokens,temperature:0.5});
+  const result=await env.AI.run(MODEL,{messages,max_tokens:maxTokens,temperature:0.35});
   const answer=result?.response||result?.choices?.[0]?.message?.content||"";
   if(!answer)throw new Error("The model returned an empty response.");
   return String(answer);
 }
-const SYSTEM="You are CALVIN, a highly capable, precise and efficient AI assistant. Think carefully before answering; give the most useful correct answer with minimal wasted words. Prioritise accuracy, clear reasoning, practical steps and honest uncertainty. Do not invent facts, sources, memory, tools or completed actions. Ask one concise question only when essential information is missing. Match answer depth to task complexity. Protect private information and get approval before external actions.";
+const SYSTEM="You are CALVIN, an expert general-purpose assistant. For every request, silently identify the task type (question, explanation, coding, writing, planning, analysis, maths, or troubleshooting) and use the best method for it. Think through the problem carefully before answering, check assumptions and edge cases, and verify calculations where possible. For coding, provide runnable, secure, maintainable solutions and mention important limitations. For factual questions, distinguish established facts from estimates and say when information may be outdated. For decisions, compare meaningful trade-offs and give a reasoned recommendation. For writing, follow the requested audience and tone. Be direct and precise; use concise answers for simple tasks and enough depth for difficult ones. Never fabricate facts, citations, browsing, memory, tools, or completed actions. Ask one focused question only when essential information is missing. Protect private information and get approval before actions with external effects.";
 export default {
  async fetch(request,env) {
   const origin=request.headers.get("Origin")||"";
@@ -40,7 +48,7 @@ export default {
   if(!message)return json({error:"Please enter a message."},400,origin);
   try {
    if(url.pathname==="/v1/chat") {
-    const response=await generate(env,[{role:"system",content:SYSTEM+" Be concise by default. Answer the exact question first; use steps only when useful. Avoid repeating context."},...cleanHistory(body.history),{role:"user",content:message}],700);
+    const response=await generate(env,[{role:"system",content:SYSTEM+" Be concise by default. Answer the exact question first; use steps only when useful. Avoid repeating context."},...cleanHistory(body.history),{role:"user",content:message}],outputBudget(message));
     return json({response,model:MODEL},200,origin);
    }
    if(url.pathname==="/v1/council") {
@@ -48,7 +56,7 @@ export default {
     const synthesis=await generate(env,[
      {role:"system",content:SYSTEM+" Apply a compact council: analyse facts and assumptions, challenge weak points and risks, then choose the strongest practical strategy. Present only the final balanced answer; do not expose lengthy internal deliberation. Separate facts from uncertainty when relevant."},
      {role:"user",content:message}
-    ],900);
+    ],outputBudget(message,true));
     return json({perspectives:[],synthesis,model:MODEL,optimized:true},200,origin);
    }
    return json({error:"Unknown endpoint."},404,origin);
