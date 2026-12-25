@@ -28,3 +28,12 @@ Council now uses one model call (instead of four) and has a 1,000-token output c
 - Website chat history is sent by the browser; it is not durable server-side memory.
 - This model is capable, but is not guaranteed to match premium proprietary models.
 - Basic per-IP throttling is best-effort, not full account authentication.
+
+
+## AI provider plugins
+
+The website includes a provider directory for OpenAI API, Groq, OpenRouter, Together AI, Cerebras, and DeepSeek. The Worker exposes `GET /v1/plugins` and `POST /v1/plugin-chat`. These providers use fixed, allowlisted API base URLs; the browser cannot supply arbitrary upstream URLs.
+
+To enable a provider, create its API key with that provider and add the matching Cloudflare Worker secret (for example `GROQ_API_KEY` or `OPENROUTER_API_KEY`) under Worker → Settings → Variables and Secrets. Optional model overrides are ordinary Worker variables such as `GROQ_MODEL`. Never paste API keys into the website. API usage may cost money or be subject to provider quotas; the existing Cloudflare Workers AI model remains the default and no external provider is required.
+
+The ChatGPT subscription itself cannot be connected as an API. OpenAI API access is separate from ChatGPT and may incur charges. This plugin directory is a secure server-side integration scaffold; provider secrets must be configured by the owner before a provider is usable.
