@@ -16,10 +16,10 @@ function limited(request) {
 }
 function cleanHistory(history) {
   if(!Array.isArray(history))return [];
-  return history.slice(-12).map(m=>({role:m.role==="assistant"?"assistant":"user",content:String(m.content||"").slice(0,3000)}));
+  return history.slice(-8).map(m=>({role:m.role==="assistant"?"assistant":"user",content:String(m.content||"").slice(0,1200)}));
 }
-async function generate(env,messages,maxTokens=900) {
-  const result=await env.AI.run(MODEL,{messages,max_tokens:maxTokens,temperature:0.65});
+async function generate(env,messages,maxTokens=700) {
+  const result=await env.AI.run(MODEL,{messages,max_tokens:maxTokens,temperature:0.5});
   const answer=result?.response||result?.choices?.[0]?.message?.content||"";
   if(!answer)throw new Error("The model returned an empty response.");
   return String(answer);
@@ -36,22 +36,19 @@ export default {
   let body;
   try {const raw=await request.text();if(raw.length>20000)return json({error:"Message is too large."},413,origin);body=JSON.parse(raw);}
   catch{return json({error:"Invalid JSON request."},400,origin);}
-  const message=String(body.message||"").trim().slice(0,6000);
+  const message=String(body.message||"").trim().slice(0,4000);
   if(!message)return json({error:"Please enter a message."},400,origin);
   try {
    if(url.pathname==="/v1/chat") {
-    const response=await generate(env,[{role:"system",content:SYSTEM},...cleanHistory(body.history),{role:"user",content:message}]);
+    const response=await generate(env,[{role:"system",content:SYSTEM+" Be concise by default. Answer the exact question first; use steps only when useful. Avoid repeating context."},...cleanHistory(body.history),{role:"user",content:message}],700);
     return json({response,model:MODEL},200,origin);
    }
    if(url.pathname==="/v1/council") {
-    const roles=[["Analyst","Analyse the question deeply. Identify facts, assumptions, and the core problem."],["Skeptic","Challenge the analysis. Find weaknesses, risks, counterarguments, and missing information."],["Strategist","Develop a practical, prioritised solution with concrete next steps."]];
-    const perspectives=[];
-    for(const [role,instruction] of roles) {
-     const response=await generate(env,[{role:"system",content:SYSTEM+" "+instruction},{role:"user",content:message}],450);
-     perspectives.push({role,response});
-    }
-    const synthesis=await generate(env,[{role:"system",content:SYSTEM+" Synthesize the following perspectives into one balanced answer. Distinguish facts from assumptions."},{role:"user",content:perspectives.map(p=>p.role+": "+p.response).join("\n\n")}],800);
-    return json({perspectives,synthesis,model:MODEL},200,origin);
+    const synthesis=await generate(env,[
+     {role:"system",content:SYSTEM+" Run a compact three-angle review in ONE response: (1) Analyst: identify the core issue and facts; (2) Skeptic: test assumptions and risks; (3) Strategist: give the best practical next steps. Finish with a clear recommendation. Be rigorous but concise; do not invent facts."},
+     {role:"user",content:message}
+    ],1000);
+    return json({perspectives:[],synthesis,model:MODEL},200,origin);
    }
    return json({error:"Unknown endpoint."},404,origin);
   } catch(error) {
