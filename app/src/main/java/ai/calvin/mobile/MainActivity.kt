@@ -306,98 +306,20 @@ fun CalvinApp() {
                         Text("YOUR WORKSPACE", color = Muted, fontSize = 10.sp,
                             modifier = Modifier.padding(start = 12.dp, bottom = 14.dp))
                         LazyColumn(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            menuGroups.forEach { (group, entries) ->
-                                item {
-                                    Text(group, color = Cyan, fontSize = 10.sp, fontWeight = FontWeight.Bold,
-                                        modifier = Modifier.padding(start = 12.dp, top = 14.dp, bottom = 5.dp))
-                                }
-                                items(entries) { item ->
-                                    NavigationDrawerItem(
-                                        label = { Text(item, fontSize = 14.sp) },
-                                        selected = page == item,
-                                        onClick = {
-                                            page = item
-                                            input = ""
-                                            output = "Ready: $item"
-                                            scope.launch { drawerState.close() }
-                                        },
-                                        colors = NavigationDrawerItemDefaults.colors(
-                                            selectedContainerColor = Cyan,
-                                            selectedTextColor = Navy,
-                                            unselectedTextColor = Muted
-                                        ),
-                                        shape = RoundedCornerShape(12.dp)
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        ) {
-            Column(Modifier.fillMaxSize().background(Navy).padding(horizontal = 16.dp)) {
-                Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = { scope.launch { drawerState.open() } }) {
-                        Icon(Icons.Default.Menu, contentDescription = "Open menu", tint = Cyan)
-                    }
-                    Column(Modifier.weight(1f)) {
-                        Text("CALVIN THE AI", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 20.sp)
-                        Text("GENERATION 3 • INFINIX EDITION", color = Cyan, fontSize = 10.sp, letterSpacing = 1.sp)
-                    }
-                    Text("LOCAL", color = Muted, fontSize = 10.sp)
-                }
-                OutlinedTextField(
-                    value = search,
-                    onValueChange = { search = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    placeholder = { Text("Find a module…", color = Muted) },
-                    leadingIcon = { Icon(Icons.Default.Search, null) }
-                )
-                if (search.isNotBlank()) {
-                    LazyColumn(Modifier.heightIn(max = 180.dp).fillMaxWidth()) {
-                        items(modules.filter { it.contains(search, true) }) { item ->
-                            Text(item, color = Cyan, modifier = Modifier.fillMaxWidth().clickable {
-                                page = item; search = ""; input = ""; output = "Ready: $item"
-                            }.padding(12.dp))
-                        }
-                    }
-                }
-                Spacer(Modifier.height(12.dp))
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                    Text(page.uppercase(Locale.ROOT), color = Cyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                    Spacer(Modifier.weight(1f))
-                    TextButton(onClick = { page = "Home"; input = ""; output = "Ready: Home" }) {
-                        Text("Home", color = Muted)
-                    }
-                }
-                LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp),
-                    contentPadding = PaddingValues(bottom = 16.dp)) {
-                    item {
-                        if (page == "Home") {
-                            Card(colors = CardDefaults.cardColors(containerColor = Panel)) {
-                                Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    Text("Your AI workspace", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
-                                    Text("Open the menu to explore Calvin's tools, grouped by what they help you do.", color = Muted)
-                                    Text("OBSERVE  →  REASON  →  PLAN  →  VERIFY", color = Cyan, fontSize = 12.sp)
-                                    Text("Local tools include calculator, tasks, notes, file picker, voice recognition, browser research and sharing.", color = Muted)
-                                }
-                            }
-                            menuGroups.forEach { (group, entries) ->
-                                item {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                menuGroups.forEach { (group, entries) ->
                                     Text(group, color = Cyan, fontWeight = FontWeight.Bold, fontSize = 11.sp,
                                         modifier = Modifier.padding(top = 8.dp, bottom = 2.dp))
-                                }
-                                items(entries.filter { it != "Home" }) { entry ->
-                                    Card(
-                                        Modifier.fillMaxWidth().clickable { page = entry; input = ""; output = "Ready: $entry" },
-                                        colors = CardDefaults.cardColors(containerColor = Panel)
-                                    ) {
-                                        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 15.dp),
-                                            verticalAlignment = Alignment.CenterVertically) {
-                                            Text(entry, color = Color.White, fontSize = 15.sp, modifier = Modifier.weight(1f))
-                                            Icon(Icons.Default.ChevronRight, null, tint = Cyan)
+                                    entries.filter { it != "Home" }.forEach { entry ->
+                                        Card(
+                                            Modifier.fillMaxWidth().clickable { page = entry; input = ""; output = "Ready: $entry" },
+                                            colors = CardDefaults.cardColors(containerColor = Panel)
+                                        ) {
+                                            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 15.dp),
+                                                verticalAlignment = Alignment.CenterVertically) {
+                                                Text(entry, color = Color.White, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                                                Icon(Icons.Default.ChevronRight, null, tint = Cyan)
+                                            }
                                         }
                                     }
                                 }
