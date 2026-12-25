@@ -389,6 +389,23 @@ fun CalvinApp() {
                                 }
                             }
                         } else {
+                            if (page == "AI Chat" || page == "Voice Centre") {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Button(onClick = {
+                                        try {
+                                            speechLauncher.launch(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                                                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                                                putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.US.toLanguageTag())
+                                                putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak to CALVIN")
+                                            })
+                                        } catch (_: Exception) { output = "Speech recognition is unavailable on this phone." }
+                                    }, modifier = Modifier.weight(1f).heightIn(min = 50.dp)) { Text("Speak to Calvin") }
+                                    OutlinedButton(onClick = {
+                                        if (ttsEngine.value == null) output = "Phone text-to-speech is not ready yet."
+                                        else ttsEngine.value?.speak(output, TextToSpeech.QUEUE_FLUSH, null, "calvin-repeat")
+                                    }, modifier = Modifier.weight(1f).heightIn(min = 50.dp)) { Text("Hear reply") }
+                                }
+                            }
                             FeatureCard(page, moduleDescription(page), input, { input = it }, { performAction() }, output,
                                 extra = if (page == "Night Watch") "Indicator: ${if (watchEnabled) "ON" else "OFF"}" else null,
                                 onShare = { if (input.isNotBlank()) shareText("CALVIN $page", input) else output = "Nothing to share yet." })
