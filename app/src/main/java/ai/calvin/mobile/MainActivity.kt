@@ -333,7 +333,7 @@ fun CalvinApp() {
                 ModalDrawerSheet(
                     drawerContainerColor = Panel,
                     drawerContentColor = Color.White,
-                    modifier = Modifier.fillMaxHeight().widthIn(min = 270.dp, max = 320.dp)
+                    modifier = Modifier.fillMaxHeight().safeDrawingPadding().widthIn(min = 270.dp, max = 320.dp)
                 ) {
                     LazyColumn(
                         modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp),
@@ -373,7 +373,7 @@ fun CalvinApp() {
                 }
             }
         ) {
-            Column(Modifier.fillMaxSize().background(Navy).padding(horizontal = 16.dp)) {
+            Column(Modifier.fillMaxSize().background(Navy).safeDrawingPadding().imePadding().padding(horizontal = 16.dp)) {
                 Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 12.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = { scope.launch { drawerState.open() } }) {
