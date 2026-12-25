@@ -42,7 +42,7 @@ private val modules = listOf(
     "Research Centre", "Opportunity Hunter", "Autonomous Agent", "Vision Centre",
     "Voice Centre", "Night Watch", "Developer Studio", "App Builder",
     "Website Builder", "Deployment Centre", "Business Intelligence", "Documents",
-    "Knowledge Library", "Model Centre", "Security Centre", "Task Manager",
+    "Knowledge Library", "Model Centre", "Plugin Centre", "Security Centre", "Task Manager",
     "Project Manager", "Diagnostics", "Settings"
 )
 
@@ -231,8 +231,20 @@ fun CalvinApp() {
                 else { saveNotes(notes + value); input = ""; output = "Saved on this device. Notes: ${notes.size}" }
             }
             "Model Centre" -> {
-                output = "Provider setup is not connected in this APK. Opening provider information so you can review available AI services."
-                openUrl("https://platform.openai.com/docs")
+                output = "CALVIN uses its free Cloudflare AI model by default. Open Plugin Centre to configure an additional provider on your backend."
+            }
+            "Plugin Centre" -> {
+                val providers = listOf(
+                    "OpenAI API — https://platform.openai.com/api-keys",
+                    "Groq — https://console.groq.com/keys",
+                    "OpenRouter — https://openrouter.ai/keys",
+                    "Together AI — https://api.together.ai/settings/api-keys",
+                    "Cerebras — https://cloud.cerebras.ai/",
+                    "DeepSeek — https://platform.deepseek.com/api_keys"
+                )
+                output = "AI PROVIDER PLUGINS\\n\\n" + providers.joinToString("\\n") +
+                    "\\n\\nCreate a provider key only if you accept its pricing and terms. Add it as a Cloudflare Worker secret using the matching name in the website's Plugins section. Never paste API keys into this app. Open the provider site you want to connect."
+                openUrl("https://calvin-the-ai.hf.space")
             }
             "Security Centre", "Settings" -> {
                 try {
