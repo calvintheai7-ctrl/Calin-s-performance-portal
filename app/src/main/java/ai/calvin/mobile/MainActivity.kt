@@ -333,33 +333,113 @@ fun CalvinApp() {
                     drawerContentColor = Color.White,
                     modifier = Modifier.fillMaxHeight().widthIn(min = 270.dp, max = 320.dp)
                 ) {
-                    Column(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
-                        Text("CALVIN THE AI", color = Cyan, fontSize = 19.sp, fontWeight = FontWeight.Black,
-                            modifier = Modifier.padding(start = 12.dp, top = 24.dp, bottom = 4.dp))
-                        Text("YOUR WORKSPACE", color = Muted, fontSize = 10.sp,
-                            modifier = Modifier.padding(start = 12.dp, bottom = 14.dp))
-                        LazyColumn(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                menuGroups.forEach { (group, entries) ->
-                                    Text(group, color = Cyan, fontWeight = FontWeight.Bold, fontSize = 11.sp,
-                                        modifier = Modifier.padding(top = 8.dp, bottom = 2.dp))
-                                    entries.filter { it != "Home" }.forEach { entry ->
-                                        Card(
-                                            Modifier.fillMaxWidth().clickable { page = entry; input = ""; output = "Ready: $entry" },
-                                            colors = CardDefaults.cardColors(containerColor = Panel)
-                                        ) {
-                                            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 15.dp),
-                                                verticalAlignment = Alignment.CenterVertically) {
-                                                Text(entry, color = Color.White, fontSize = 15.sp, modifier = Modifier.weight(1f))
-                                                Icon(Icons.Default.ChevronRight, null, tint = Cyan)
-                                            }
-                                        }
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        item {
+                            Text("CALVIN THE AI", color = Cyan, fontSize = 19.sp, fontWeight = FontWeight.Black,
+                                modifier = Modifier.padding(start = 12.dp, top = 24.dp, bottom = 4.dp))
+                            Text("YOUR PRIVATE WORKSPACE", color = Muted, fontSize = 10.sp,
+                                modifier = Modifier.padding(start = 12.dp, bottom = 14.dp))
+                        }
+                        menuGroups.forEach { (group, entries) ->
+                            item {
+                                Text(group, color = Cyan, fontWeight = FontWeight.Bold, fontSize = 11.sp,
+                                    modifier = Modifier.padding(start = 12.dp, top = 12.dp, bottom = 5.dp))
+                            }
+                            items(entries.filter { it != "Home" }) { entry ->
+                                NavigationDrawerItem(
+                                    label = { Text(entry, fontSize = 14.sp) },
+                                    selected = page == entry,
+                                    onClick = {
+                                        page = entry
+                                        input = ""
+                                        output = "Ready: $entry"
+                                        scope.launch { drawerState.close() }
+                                    },
+                                    colors = NavigationDrawerItemDefaults.colors(
+                                        selectedContainerColor = Cyan,
+                                        selectedTextColor = Navy,
+                                        unselectedTextColor = Muted
+                                    ),
+                                    shape = RoundedCornerShape(12.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        ) {
+            Column(Modifier.fillMaxSize().background(Navy).padding(horizontal = 16.dp)) {
+                Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { scope.launch { drawerState.open() } }) {
+                        Icon(Icons.Default.Menu, contentDescription = "Open menu", tint = Cyan)
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text("CALVIN THE AI", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                        Text("GENERATION 3 • PRIVATE EDITION", color = Cyan, fontSize = 10.sp, letterSpacing = 1.sp)
+                    }
+                    Text("LOCAL", color = Muted, fontSize = 10.sp)
+                }
+                OutlinedTextField(
+                    value = search, onValueChange = { search = it }, modifier = Modifier.fillMaxWidth(),
+                    singleLine = true, placeholder = { Text("Find a tool…", color = Muted) },
+                    leadingIcon = { Icon(Icons.Default.Search, null) }
+                )
+                if (search.isNotBlank()) {
+                    LazyColumn(Modifier.heightIn(max = 170.dp).fillMaxWidth()) {
+                        items(modules.filter { it.contains(search, true) }) { entry ->
+                            Text(entry, color = Cyan, modifier = Modifier.fillMaxWidth().clickable {
+                                page = entry; search = ""; input = ""; output = "Ready: $entry"
+                            }.padding(12.dp))
+                        }
+                    }
+                }
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Text(page.uppercase(Locale.ROOT), color = Cyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.weight(1f))
+                    TextButton(onClick = { page = "Home"; input = ""; output = "Ready: Home" }) { Text("Home", color = Muted) }
+                }
+                LazyColumn(
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    contentPadding = PaddingValues(bottom = 16.dp)
+                ) {
+                    if (page == "Home") {
+                        item {
+                            Card(colors = CardDefaults.cardColors(containerColor = Panel)) {
+                                Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Text("Your personal AI", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+                                    Text("Chat, speak, share what is on screen, and ask Calvin to help you get things done.", color = Muted)
+                                    Text("UNDERSTAND  •  REASON  •  HELP  •  VERIFY", color = Cyan, fontSize = 12.sp)
+                                    Button(onClick = { page = "AI Chat" }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+                                        Text("Talk to Calvin")
                                     }
                                 }
                             }
-                        } else if (page == "Task Manager") {
-                            TaskManager(tasks, { saveTasks(it) }, input, { input = it })
-                        } else if (page == "Settings") {
+                        }
+                        menuGroups.forEach { (group, entries) ->
+                            item { Text(group, color = Cyan, fontWeight = FontWeight.Bold, fontSize = 11.sp) }
+                            items(entries.filter { it != "Home" }) { entry ->
+                                Card(
+                                    Modifier.fillMaxWidth().clickable { page = entry; input = ""; output = "Ready: $entry" },
+                                    colors = CardDefaults.cardColors(containerColor = Panel)
+                                ) {
+                                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 15.dp),
+                                        verticalAlignment = Alignment.CenterVertically) {
+                                        Text(entry, color = Color.White, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                                        Icon(Icons.Default.ChevronRight, null, tint = Cyan)
+                                    }
+                                }
+                            }
+                        }
+                    } else if (page == "Task Manager") {
+                        item { TaskManager(tasks, { saveTasks(it) }, input, { input = it }) }
+                    } else if (page == "Settings") {
+                        item {
                             Card(colors = CardDefaults.cardColors(containerColor = Panel)) {
                                 Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                                     Text("CALVIN SERVER", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
@@ -370,26 +450,28 @@ fun CalvinApp() {
                                     Button(onClick = {
                                         backendUrl = backendUrl.trim().trimEnd('/')
                                         prefs.edit().putString("backend_url", backendUrl).apply()
-                                        output = if (backendUrl.startsWith("https://")) "Server address saved on this phone. Use AI Chat to test the connection." else "Saved, but a secure https:// address is required."
+                                        output = if (backendUrl.startsWith("https://")) "Server address saved on this phone. Use AI Chat to test the connection." else "A secure https:// address is required."
                                     }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text("Save server address") }
                                     Text(output, color = Color.White, fontSize = 13.sp)
-                                    Text("Deploy the free Worker from the project worker/ folder and enable the Workers AI binding named AI. No paid model key is used.", color = Muted, fontSize = 12.sp)
+                                    Text("The private Worker uses the free Cloudflare Workers AI model when its AI binding is configured.", color = Muted, fontSize = 12.sp)
                                 }
                             }
-                        } else if (page == "Knowledge Library") {
-                            FeatureCard(page, moduleDescription(page), input, { input = it }, { performAction() }, output)
-                            notes.forEachIndexed { index, note ->
-                                Card(colors = CardDefaults.cardColors(containerColor = Panel)) {
-                                    Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        Text(note, color = Color.White, modifier = Modifier.weight(1f))
-                                        IconButton(onClick = { saveNotes(notes.filterIndexed { i, _ -> i != index }) }) {
-                                            Icon(Icons.Default.Delete, null, tint = Muted)
-                                        }
+                        }
+                    } else if (page == "Knowledge Library") {
+                        item { FeatureCard(page, moduleDescription(page), input, { input = it }, { performAction() }, output) }
+                        items(notes) { note ->
+                            Card(colors = CardDefaults.cardColors(containerColor = Panel)) {
+                                Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Text(note, color = Color.White, modifier = Modifier.weight(1f))
+                                    IconButton(onClick = { saveNotes(notes.filterNot { it == note }) }) {
+                                        Icon(Icons.Default.Delete, null, tint = Muted)
                                     }
                                 }
                             }
-                        } else {
-                            if (page == "AI Chat" || page == "Voice Centre") {
+                        }
+                    } else {
+                        if (page == "AI Chat" || page == "Voice Centre") {
+                            item {
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                     Button(onClick = {
                                         try {
@@ -406,13 +488,15 @@ fun CalvinApp() {
                                     }, modifier = Modifier.weight(1f).heightIn(min = 50.dp)) { Text("Hear reply") }
                                 }
                             }
+                        }
+                        item {
                             FeatureCard(page, moduleDescription(page), input, { input = it }, { performAction() }, output,
                                 extra = if (page == "Night Watch") "Indicator: ${if (watchEnabled) "ON" else "OFF"}" else null,
                                 onShare = { if (input.isNotBlank()) shareText("CALVIN $page", input) else output = "Nothing to share yet." })
                         }
                     }
                 }
-                Text("CALVIN • Private workspace • Actions run locally unless a connected service is configured.",
+                Text("CALVIN • Private workspace • Only services you configure are connected.",
                     color = Muted, fontSize = 10.sp, modifier = Modifier.padding(vertical = 8.dp))
             }
         }
