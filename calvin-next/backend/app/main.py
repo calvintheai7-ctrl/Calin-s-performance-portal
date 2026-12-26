@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hmac
 import json
+from contextlib import contextmanager
 import os
 import sqlite3
 from pathlib import Path
@@ -74,10 +75,18 @@ def public_model_info() -> dict[str, object]:
             "locally_hosted": PROVIDER == "ollama"}
 
 
+@contextmanager
 def db():
     conn = sqlite3.connect(DATABASE_PATH, timeout=10)
     conn.row_factory = sqlite3.Row
-    return conn
+    try:
+        yield conn
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
 
 
 def init_db():
