@@ -83,5 +83,6 @@ def test_video_job_not_found_is_not_silently_created(monkeypatch, tmp_path):
     monkeypatch.setattr(main, "VIDEO_STATUS_URL", "https://video.example/jobs/{job_id}")
     monkeypatch.setattr(main, "VIDEO_PROVIDER_KEY", "test")
     monkeypatch.setattr(main, "DATABASE_PATH", str(tmp_path / "jobs.sqlite3"))
+    main.init_db()
     response = client.get("/v1/videos/generations/unknown")
     assert response.status_code == 404
